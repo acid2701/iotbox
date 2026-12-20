@@ -1,0 +1,133 @@
+export type ThemeMode = 'dark' | 'light';
+export type MobileTab = 'canvas' | 'components' | 'code' | 'output';
+
+export type ComponentCategory = 'board' | 'basic' | 'output' | 'sensor';
+
+export interface CatalogPin {
+  name: string;
+  label: string;
+  x: number;
+  y: number;
+  kind: string;
+  num: number;
+  gpio: number;
+  side: string;
+}
+
+export interface CatalogComponent {
+  index: number;
+  id: string;
+  category: ComponentCategory;
+  name: { id: string; en: string };
+  subtitle: { id: string; en: string };
+  width: number;
+  height: number;
+  scale: number;
+  pinCount: number;
+  pins: CatalogPin[];
+}
+
+export interface CatalogLibrary {
+  cliName: string;
+  headerName: string;
+  description: string;
+  zipUrl: string | null;
+  isBuiltIn: boolean;
+}
+
+export interface PlacedComponent {
+  uid: string;
+  typeId: string;
+  x: number;
+  y: number;
+  rotation: number; // 0 | 90 | 180 | 270
+  props: Record<string, string | number | boolean>;
+}
+
+export interface WireEndpoint {
+  uid: string;
+  pin: string;
+}
+
+export interface Wire {
+  id: string;
+  from: WireEndpoint;
+  to: WireEndpoint;
+  color: string;
+  waypoints: Array<{ x: number; y: number }>;
+}
+
+export interface KanvasProject {
+  schemaVersion: 1;
+  id: string;
+  title: string;
+  board: 'arduino:avr:uno' | 'arduino:avr:nano' | 'arduino:avr:mega';
+  sketch: string;
+  libraries: string[];
+  circuit: {
+    viewport: { x: number; y: number; zoom: number };
+    components: PlacedComponent[];
+    wires: Wire[];
+  };
+  updatedAt: string;
+}
+
+export interface CompileResult {
+  ok: boolean;
+  board: string;
+  hex: string | null;
+  hexBase64: string | null;
+  binBase64: string | null;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+  error: string | null;
+}
+
+export interface SharedProjectMeta {
+  slug: string;
+  title: string;
+  board: string;
+  views: number;
+  createdAt: string;
+  updatedAt: string;
+  project: KanvasProject;
+}
+
+export interface LedSimState {
+  brightness: number;
+  currentMa: number;
+  r?: number;
+  g?: number;
+  b?: number;
+}
+
+export interface LcdOutput {
+  lines: [string, string];
+  backlight: boolean;
+}
+
+export interface OledOutput {
+  on: boolean;
+  inverted: boolean;
+  fbBase64: string;
+}
+
+export interface SimSnapshot {
+  simTimeMs: number;
+  cycles: number;
+  serialOut: string;
+  baudRate: number;
+  pin13High: boolean;
+  ledStates: Record<string, LedSimState>;
+  pinVoltages: Record<string, number>;
+  buzzerActive: Record<string, boolean>;
+  trafficLights?: Record<string, [number, number, number]>;
+  motorSpeeds?: Record<string, number>;
+  relayStates?: Record<string, boolean>;
+  multimeterVolts?: Record<string, number>;
+  servoAngles?: Record<string, number>;
+  lcdDisplays?: Record<string, LcdOutput>;
+  oledDisplays?: Record<string, OledOutput>;
+  warnings: string[];
+}

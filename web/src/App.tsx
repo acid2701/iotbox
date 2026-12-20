@@ -1,0 +1,1473 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  compileSketch,
+  createSharedProject,
+  fetchCatalog,
+  fetchSharedProject,
+  updateSharedProject,
+} from './api';
+import { CircuitCanvas, WIRE_COLORS } from './components/CircuitCanvas';
+import { componentBoxSize, ComponentThumb } from './components/ComponentArt';
+import { CodeEditor } from './components/CodeEditor';
+import { CompilerOutput } from './components/CompilerOutput';
+import { SerialMonitor } from './components/SerialMonitor';
+import initWasm, { SimEngine } from './wasm/sim_core';
+import {
+  BookLibraryIcon,
+  BrandCircuitIcon,
+  CanvasBoardIcon,
+  CloseIcon,
+  CodeBracketsIcon,
+  CompileBoltIcon,
+  FolderIcon,
+  GridComponentsIcon,
+  MoonIcon,
+  PanelLeftIcon,
+  PlayIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  ShareIcon,
+  StopIcon,
+  SunIcon,
+  TerminalIcon,
+  VolumeOffIcon,
+  VolumeOnIcon,
+} from './components/Icons';
+import { ComponentDetailModal, KeysModal, ProjectsModal, ShareModal } from './components/Modals';
+import { EXAMPLE_TEMPLATES } from './examples';
+import {
+  createBlankProject,
+  createId,
+  createStarterProject,
+  deleteLocalProject,
+  downloadProjectFile,
+  getEditToken,
+  getLastProjectId,
+  listLocalProjects,
+  parseProjectFile,
+  saveEditToken,
+  saveLocalProject,
+} from './storage';
+import {
+  CatalogComponent,
+  CatalogLibrary,
+  CompileResult,
+  ComponentCategory,
+  KanvasProject,
+  MobileTab,
+  PlacedComponent,
+  SimSnapshot,
+  ThemeMode,
+  Wire,
+  WireEndpoint,
+} from './types';
+
+interface CircuitSnapshot {
+  components: PlacedComponent[];
+  wires: Wire[];
+}
+
+const MAX_UNDO_STEPS = 50;
+
+function cloneCircuitSnapshot(c: { components: PlacedComponent[]; wires: Wire[] }): CircuitSnapshot {
+  return {
+    components: c.components.map((item) => ({
+      ...item,
+      props: { ...item.props },
+    })),
+    wires: c.wires.map((w) => ({
+      ...w,
+      from: { ...w.from },
+      to: { ...w.to },
+      waypoints: w.waypoints.map((p) => ({ ...p })),
+    })),
+  };
+}
+
+let wasmReadyPromise: Promise<unknown> | null = null;
+function ensureWasmReady(): Promise<unknown> {
+  if (!wasmReadyPromise) {
+    wasmReadyPromise = initWasm();
+  }
+  return wasmReadyPromise;
+}
+
+function detectInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem('kanvas_theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // Abaikan
+  }
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches) {
+    return 'light';
+  }
+  return 'dark';
+}
+
+function detectSharedSlug(): string | null {
+  const m = window.location.pathname.match(/^\/p\/([a-zA-Z0-9_-]+)/);
+  return m ? m[1] : null;
+}
+
+const CAT_LABELS: Array<{ id: 'all' | ComponentCategory; label: string }> = [
+  { id: 'all', label: 'Semua' },
+  { id: 'board', label: 'Papan' },
+  { id: 'basic', label: 'Dasar' },
+  { id: 'output', label: 'Keluaran' },
+  { id: 'sensor', label: 'Sensor' },
+];
+
+export const App: React.FC = () => {
+  const [theme, setTheme] = useState<ThemeMode>(detectInitialTheme);
+  const [catalog, setCatalog] = useState<CatalogComponent[]>([]);
+  const [libraries, setLibraries] = useState<CatalogLibrary[]>([]);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  const [localProjects, setLocalProjects] = useState<KanvasProject[]>([]);
+  const [project, setProject] = useState<KanvasProject>(() => createStarterProject());
+  const [sharedSlug, setSharedSlug] = useState<string | null>(detectSharedSlug);
+  const [sharedViews, setSharedViews] = useState<number>(0);
+  const [lastShareSlug, setLastShareSlug] = useState<string | null>(null);
+  const [saveLabel, setSaveLabel] = useState<string>('Tersimpan');
+
+  const [catFilter, setCatFilter] = useState<'all' | ComponentCategory>('all');
+  const [searchQ, setSearchQ] = useState('');
+  const [wireColor, setWireColor] = useState(WIRE_COLORS[0].hex);
+
+  const [compiling, setCompiling] = useState(false);
+  const [compileResult, setCompileResult] = useState<CompileResult | null>(null);
+  const [compiledKey, setCompiledKey] = useState<string | null>(null);
+  const [outputTab, setOutputTab] = useState<'compiler' | 'serial' | 'libraries'>('compiler');
+  const [editorFocusLoc, setEditorFocusLoc] = useState<{ line: number; col?: number; seq: number } | null>(null);
+  const [circuitHistory, setCircuitHistory] = useState<{
+    past: CircuitSnapshot[];
+    future: CircuitSnapshot[];
+  }>({ past: [], future: [] });
+
+  const [simRunning, setSimRunning] = useState(false);
+  const [simStarting, setSimStarting] = useState(false);
+  const [simState, setSimState] = useState<SimSnapshot | null>(null);
+  const [simSpeed, setSimSpeed] = useState<number>(1);
+  const [soundMuted, setSoundMuted] = useState<boolean>(false);
+  const [serialOutput, setSerialOutput] = useState('');
+
+  // Responsive panel states
+  const [mobileTab, setMobileTab] = useState<MobileTab>('canvas');
+  const [catalogOpen, setCatalogOpen] = useState(true);
+  const [selectedExample, setSelectedExample] = useState<string>('');
+  const [tabletDrawerOpen, setTabletDrawerOpen] = useState(false);
+  const [tabletCodeOpen, setTabletCodeOpen] = useState(false);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [detailComp, setDetailComp] = useState<CatalogComponent | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [sharedBannerHidden, setSharedBannerHidden] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSharedBannerHidden(false);
+  }, [sharedSlug]);
+
+  const saveTimerRef = useRef<number | null>(null);
+  const initializedRef = useRef(false);
+  const engineRef = useRef<SimEngine | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const simSpeedRef = useRef<number>(1);
+  simSpeedRef.current = simSpeed;
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const oscRef = useRef<OscillatorNode | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const historyRef = useRef(circuitHistory);
+  historyRef.current = circuitHistory;
+
+  // Sinkronkan audio buzzer (Web Audio API) selama simulasi berjalan
+  useEffect(() => {
+    const anyBuzzer =
+      simRunning &&
+      !soundMuted &&
+      Object.values(simState?.buzzerActive ?? {}).some(Boolean);
+    if (anyBuzzer) {
+      try {
+        if (!audioCtxRef.current) {
+          const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          if (!Ctx) return;
+          audioCtxRef.current = new Ctx();
+        }
+        const ctx = audioCtxRef.current;
+        if (ctx.state === 'suspended') {
+          void ctx.resume();
+        }
+        if (!oscRef.current) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.value = 1800;
+          gain.gain.value = 0.04;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          oscRef.current = osc;
+          gainRef.current = gain;
+        }
+      } catch {
+        // Abaikan jika browser memblokir AudioContext
+      }
+    } else if (oscRef.current) {
+      try {
+        oscRef.current.stop();
+        oscRef.current.disconnect();
+        gainRef.current?.disconnect();
+      } catch {
+        // Abaikan
+      }
+      oscRef.current = null;
+      gainRef.current = null;
+    }
+  }, [simRunning, simState?.buzzerActive, soundMuted]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        oscRef.current?.stop();
+        void audioCtxRef.current?.close();
+      } catch {
+        // Abaikan
+      }
+    };
+  }, []);
+
+  // Pintasan global: Ctrl+Enter (compile), A (toggle katalog), Space (jalankan/hentikan)
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        if (!compiling && !simStarting) void handleCompile();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          Boolean(target.closest('.cm-editor')));
+      if (typing || projectsOpen || shareOpen || keysOpen || Boolean(detailComp)) return;
+      if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        if (window.innerWidth >= 1024) setCatalogOpen((v) => !v);
+        else if (window.innerWidth >= 640) setTabletDrawerOpen((v) => !v);
+        else setMobileTab((t) => (t === 'components' ? 'canvas' : 'components'));
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        if (!compiling && !simStarting) void handleToggleRun();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  });
+
+  async function handleLoadExample(exampleId: string) {
+    const tpl = EXAMPLE_TEMPLATES.find((ex) => ex.id === exampleId);
+    if (!tpl) return;
+    setSelectedExample(exampleId);
+    stopSimulation();
+    const next = tpl.build();
+    await saveLocalProject(next);
+    setLocalProjects(await listLocalProjects());
+    setProject(next);
+    resetHistory();
+    setCompileResult(null);
+    setCompiledKey(null);
+    setSerialOutput('');
+    setToast(`Memuat contoh: ${tpl.label}`);
+  }
+
+  function resetHistory() {
+    lastCoalesceRef.current = null;
+    const empty = { past: [], future: [] };
+    historyRef.current = empty;
+    setCircuitHistory(empty);
+  }
+
+  function mutateCircuit(
+    updater: (circuit: KanvasProject['circuit']) => KanvasProject['circuit'],
+    coalesceKey?: string,
+  ) {
+    const prev = projectRef.current;
+    const nextCircuit = updater(prev.circuit);
+    if (coalesceKey !== 'skip') {
+      const now = Date.now();
+      const prevCoalesce = lastCoalesceRef.current;
+      const isCoalesced =
+        Boolean(coalesceKey) &&
+        prevCoalesce !== null &&
+        prevCoalesce.key === coalesceKey &&
+        now - prevCoalesce.at < 700;
+      if (coalesceKey) {
+        lastCoalesceRef.current = { key: coalesceKey, at: now };
+      } else {
+        lastCoalesceRef.current = null;
+      }
+      if (!isCoalesced) {
+        const snap = cloneCircuitSnapshot(prev.circuit);
+        const nextHistory = {
+          past: [...historyRef.current.past.slice(-(MAX_UNDO_STEPS - 1)), snap],
+          future: [] as CircuitSnapshot[],
+        };
+        historyRef.current = nextHistory;
+        setCircuitHistory(nextHistory);
+      }
+    }
+    const nextProject = { ...prev, circuit: nextCircuit };
+    projectRef.current = nextProject;
+    setProject(nextProject);
+  }
+
+  function handleUndo() {
+    if (sharedSlug) return;
+    const h = historyRef.current;
+    if (h.past.length === 0) return;
+    const target = h.past[h.past.length - 1];
+    const prev = projectRef.current;
+    const currentSnap = cloneCircuitSnapshot(prev.circuit);
+    const nextHistory = {
+      past: h.past.slice(0, -1),
+      future: [currentSnap, ...h.future].slice(0, MAX_UNDO_STEPS),
+    };
+    const nextProject = {
+      ...prev,
+      circuit: {
+        ...prev.circuit,
+        components: target.components,
+        wires: target.wires,
+      },
+    };
+    historyRef.current = nextHistory;
+    projectRef.current = nextProject;
+    setCircuitHistory(nextHistory);
+    setProject(nextProject);
+  }
+
+  function handleRedo() {
+    if (sharedSlug) return;
+    const h = historyRef.current;
+    if (h.future.length === 0) return;
+    const target = h.future[0];
+    const prev = projectRef.current;
+    const currentSnap = cloneCircuitSnapshot(prev.circuit);
+    const nextHistory = {
+      past: [...h.past.slice(-(MAX_UNDO_STEPS - 1)), currentSnap],
+      future: h.future.slice(1),
+    };
+    const nextProject = {
+      ...prev,
+      circuit: {
+        ...prev.circuit,
+        components: target.components,
+        wires: target.wires,
+      },
+    };
+    historyRef.current = nextHistory;
+    projectRef.current = nextProject;
+    setCircuitHistory(nextHistory);
+    setProject(nextProject);
+  }
+
+  const undoRef = useRef(handleUndo);
+  undoRef.current = handleUndo;
+  const redoRef = useRef(handleRedo);
+  redoRef.current = handleRedo;
+
+  // Pintasan keyboard global Undo/Redo kanvas (tidak mengambil alih editor teks/input)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.closest('.cm-editor') ||
+          target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        if (historyRef.current.past.length === 0) return;
+        e.preventDefault();
+        undoRef.current();
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        if (historyRef.current.future.length === 0) return;
+        e.preventDefault();
+        redoRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Sync theme attribute to <html>
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('kanvas_theme', theme);
+    } catch {
+      // Abaikan
+    }
+  }, [theme]);
+
+  // Initial load: catalog + local projects OR shared project (/p/:slug)
+  useEffect(() => {
+    let active = true;
+    fetchCatalog()
+      .then(({ components, libraries: libs }) => {
+        if (!active) return;
+        setCatalog(components);
+        setLibraries(libs);
+      })
+      .catch((e: Error) => {
+        if (active) setCatalogError(e.message);
+      });
+
+    (async () => {
+      const list = await listLocalProjects();
+      if (!active) return;
+      if (sharedSlug) {
+        setLocalProjects(list);
+        try {
+          const shared = await fetchSharedProject(sharedSlug);
+          if (!active) return;
+          setProject(shared.project);
+          setSharedViews(shared.views);
+          setLastShareSlug(shared.slug);
+          setSaveLabel('Mode Baca');
+        } catch (err) {
+          setToast(err instanceof Error ? err.message : 'Gagal memuat proyek bersama.');
+        }
+        initializedRef.current = true;
+        return;
+      }
+
+      if (list.length > 0) {
+        const lastId = await getLastProjectId();
+        const chosen = list.find((p) => p.id === lastId) ?? list[0];
+        setLocalProjects(list);
+        setProject(chosen);
+      } else {
+        const starter = createStarterProject();
+        await saveLocalProject(starter);
+        if (!active) return;
+        setLocalProjects([starter]);
+        setProject(starter);
+      }
+      initializedRef.current = true;
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [sharedSlug]);
+
+  // Debounced auto-save to IndexedDB when editing local workspace
+  useEffect(() => {
+    if (!initializedRef.current || sharedSlug) return;
+    setSaveLabel('Menyimpan...');
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(async () => {
+      await saveLocalProject(project);
+      const updated = await listLocalProjects();
+      setLocalProjects(updated);
+      setSaveLabel('Tersimpan lokal');
+    }, 500);
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [project, sharedSlug]);
+
+  // Auto-hide toast
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  function stopSimulation() {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (engineRef.current) {
+      try {
+        engineRef.current.free();
+      } catch {
+        // Abaikan jika sudah dibebaskan
+      }
+      engineRef.current = null;
+    }
+    setSimRunning(false);
+    setSimState(null);
+  }
+
+  // Bersihkan WASM & animation frame saat komponen unmount
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (engineRef.current) {
+        try {
+          engineRef.current.free();
+        } catch {
+          // Abaikan
+        }
+        engineRef.current = null;
+      }
+    };
+  }, []);
+
+  // Sinkronkan perubahan rangkaian (kabel/komponen/properti) ke mesin WASM yang aktif
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!simRunning || !engine) return;
+    try {
+      engine.update_circuit(
+        JSON.stringify({
+          components: project.circuit.components,
+          wires: project.circuit.wires,
+        }),
+      );
+    } catch {
+      // Abaikan jika rangkaian sedang transisi
+    }
+  }, [simRunning, project.circuit.components, project.circuit.wires]);
+
+  const catalogMap = useMemo(() => {
+    const m = new Map<string, CatalogComponent>();
+    for (const c of catalog) m.set(c.id, c);
+    return m;
+  }, [catalog]);
+
+  const filteredCatalog = useMemo(() => {
+    const q = searchQ.trim().toLowerCase();
+    return catalog.filter((c) => {
+      if (catFilter !== 'all' && c.category !== catFilter) return false;
+      if (!q) return true;
+      return (
+        c.name.id.toLowerCase().includes(q) ||
+        c.id.toLowerCase().includes(q) ||
+        c.subtitle.id.toLowerCase().includes(q)
+      );
+    });
+  }, [catalog, catFilter, searchQ]);
+
+  function addComponentToCanvas(typeId: string, worldX?: number, worldY?: number) {
+    if (sharedSlug) return;
+    const spec = catalogMap.get(typeId);
+    const box = spec ? componentBoxSize(spec) : { w: 60, h: 60 };
+    const x =
+      worldX ??
+      Math.round((240 - project.circuit.viewport.x) / project.circuit.viewport.zoom - box.w / 2 + (project.circuit.components.length % 5) * 24);
+    const y =
+      worldY ??
+      Math.round((200 - project.circuit.viewport.y) / project.circuit.viewport.zoom - box.h / 2 + (project.circuit.components.length % 5) * 24);
+
+    const placed: PlacedComponent = {
+      uid: createId(typeId.toLowerCase()),
+      typeId,
+      x,
+      y,
+      rotation: 0,
+      props: typeId === 'LED' ? { color: '#ef4444' } : {},
+    };
+    mutateCircuit((circuit) => ({
+      ...circuit,
+      components: [...circuit.components, placed],
+    }));
+    setTabletDrawerOpen(false);
+    setMobileTab('canvas');
+    setToast(`${spec?.name.id ?? typeId} ditambahkan ke kanvas`);
+  }
+
+  async function handleCompile(): Promise<CompileResult | null> {
+    setCompiling(true);
+    setOutputTab('compiler');
+    const key = `${project.board}::${project.sketch}`;
+    try {
+      const res = await compileSketch(project.board, project.sketch);
+      setCompileResult(res);
+      if (res.ok && res.hex) {
+        setCompiledKey(key);
+      }
+      if (window.innerWidth < 640) {
+        setMobileTab('output');
+      } else if (window.innerWidth < 1024) {
+        setTabletCodeOpen(true);
+      }
+      return res;
+    } catch (e) {
+      const errRes: CompileResult = {
+        ok: false,
+        board: project.board,
+        hex: null,
+        hexBase64: null,
+        binBase64: null,
+        stdout: '',
+        stderr: '',
+        durationMs: 0,
+        error: e instanceof Error ? e.message : 'Gagal menghubungi server compiler.',
+      };
+      setCompileResult(errRes);
+      return errRes;
+    } finally {
+      setCompiling(false);
+    }
+  }
+
+  async function handleToggleRun() {
+    if (simRunning) {
+      stopSimulation();
+      return;
+    }
+
+    setSimStarting(true);
+    try {
+      const currentKey = `${project.board}::${project.sketch}`;
+      let hexToRun =
+        compiledKey === currentKey && compileResult?.ok ? compileResult.hex : null;
+
+      if (!hexToRun) {
+        const res = await handleCompile();
+        if (!res?.ok || !res.hex) {
+          setToast('Compile gagal: perbaiki kode terlebih dahulu');
+          return;
+        }
+        hexToRun = res.hex;
+      }
+
+      await ensureWasmReady();
+      stopSimulation();
+
+      const circuitJson = JSON.stringify({
+        components: project.circuit.components,
+        wires: project.circuit.wires,
+      });
+      const engine = new SimEngine(project.board, hexToRun, circuitJson);
+      engineRef.current = engine;
+      setSerialOutput('');
+      setSimRunning(true);
+      setOutputTab('serial');
+      if (window.innerWidth < 640) {
+        setMobileTab('canvas');
+      }
+
+      let lastTime = performance.now();
+      let lastUiCommit = 0;
+
+      const tick = (now: number) => {
+        const activeEngine = engineRef.current;
+        if (!activeEngine) return;
+        const dt = Math.min(40, Math.max(4, now - lastTime));
+        lastTime = now;
+
+        try {
+          const speed = simSpeedRef.current;
+          const stepMs = Math.min(50, Math.max(0.5, dt * speed));
+          const raw = activeEngine.step_ms(stepMs) as string;
+          const snap = JSON.parse(raw) as SimSnapshot;
+          if (snap.serialOut) {
+            setSerialOutput((prev) => {
+              const combined = prev + snap.serialOut;
+              return combined.length > 32_000 ? combined.slice(-32_000) : combined;
+            });
+          }
+          if (now - lastUiCommit >= 30 || snap.warnings.length > 0) {
+            lastUiCommit = now;
+            setSimState(snap);
+          }
+          rafRef.current = requestAnimationFrame(tick);
+        } catch (err) {
+          stopSimulation();
+          setToast(err instanceof Error ? err.message : 'Simulasi dihentikan karena galat.');
+        }
+      };
+
+      rafRef.current = requestAnimationFrame(tick);
+    } catch (err) {
+      stopSimulation();
+      setToast(err instanceof Error ? err.message : 'Gagal memulai mesin simulasi WASM.');
+    } finally {
+      setSimStarting(false);
+    }
+  }
+
+  function handleResetSim() {
+    if (!engineRef.current) return;
+    engineRef.current.reset();
+    setSerialOutput('');
+    setToast('MCU direset ke t = 0.00 s');
+  }
+
+  function handleInteractProp(uid: string, key: string, value: string | number | boolean) {
+    if (engineRef.current && simRunning) {
+      try {
+        engineRef.current.set_component_prop(uid, key, JSON.stringify(value));
+      } catch {
+        // Abaikan
+      }
+    }
+  }
+
+  async function handleForkShared() {
+    const forked: KanvasProject = {
+      ...project,
+      id: createId('proj'),
+      title: `${project.title} (Salinan)`,
+      updatedAt: new Date().toISOString(),
+    };
+    await saveLocalProject(forked);
+    const list = await listLocalProjects();
+    setLocalProjects(list);
+    setProject(forked);
+    resetHistory();
+    setSharedSlug(null);
+    window.history.pushState({}, '', '/');
+    setSaveLabel('Tersimpan lokal');
+    setToast('Proyek disalin ke workspace Anda');
+  }
+
+  async function handlePublishShare() {
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      const res = await createSharedProject(project);
+      saveEditToken(res.slug, res.editToken);
+      setLastShareSlug(res.slug);
+    } catch (e) {
+      setShareError(e instanceof Error ? e.message : 'Gagal membagikan proyek.');
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function handleUpdateShare() {
+    if (!lastShareSlug) return;
+    const token = getEditToken(lastShareSlug);
+    if (!token) return;
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      await updateSharedProject(lastShareSlug, project, token);
+      setToast('Link proyek bersama diperbarui');
+    } catch (e) {
+      setShareError(e instanceof Error ? e.message : 'Gagal memperbarui link.');
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  function downloadHex() {
+    if (!compileResult?.hex) return;
+    const blob = new Blob([compileResult.hex], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'sketch'}.hex`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const readOnly = Boolean(sharedSlug);
+  const canUpdateShare = Boolean(lastShareSlug && getEditToken(lastShareSlug));
+
+  const componentDrawerContent = (
+    <aside className="pane-components" aria-label="Katalog Komponen">
+      <div className="pane-head">
+        <span className="pane-title icon-inline">
+          <GridComponentsIcon size={15} />
+          <span>Komponen ({filteredCatalog.length})</span>
+        </span>
+        <button
+          type="button"
+          className="mini-btn icon-btn tablet-only-btn"
+          aria-label="Tutup panel komponen"
+          onClick={() => setTabletDrawerOpen(false)}
+        >
+          <CloseIcon size={14} />
+        </button>
+      </div>
+      <div className="drawer-controls">
+        <div className="search-wrap">
+          <SearchIcon size={14} className="search-icon" />
+          <input
+            type="search"
+            className="text-input search-input"
+            placeholder="Cari UNO, OLED, Servo..."
+            aria-label="Cari komponen"
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+          />
+        </div>
+        <div className="cat-tabs" role="tablist" aria-label="Filter kategori komponen">
+          {CAT_LABELS.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              role="tab"
+              aria-selected={catFilter === cat.id}
+              className={`cat-tab ${catFilter === cat.id ? 'is-active' : ''}`}
+              onClick={() => setCatFilter(cat.id)}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="comp-list">
+        {catalogError && (
+          <div className="status-banner is-error" role="alert">
+            <span>{catalogError}</span>
+            <button
+              type="button"
+              className="banner-close-btn"
+              aria-label="Tutup pesan error katalog"
+              title="Tutup pesan error"
+              onClick={() => setCatalogError(null)}
+            >
+              <CloseIcon size={13} />
+            </button>
+          </div>
+        )}
+        {filteredCatalog.map((c) => (
+          <div
+            key={c.id}
+            draggable={!readOnly}
+            onDragStart={(e) => {
+              e.dataTransfer.setData('text/kanvas-component', c.id);
+              e.dataTransfer.effectAllowed = 'copy';
+            }}
+            className="comp-card"
+          >
+            <button
+              type="button"
+              className="comp-thumb-btn"
+              onClick={() => setDetailComp(c)}
+              title={`Lihat detail gambar ${c.name.id}`}
+              aria-label={`Lihat detail gambar ${c.name.id}`}
+            >
+              <ComponentThumb spec={c} />
+            </button>
+            <div className="comp-card-info">
+              <div className="comp-card-name">{c.name.id}</div>
+              <div className="comp-card-meta">
+                <span className="comp-card-sub">{c.subtitle.id}</span>
+                <span className="comp-badge">{c.pinCount} pin</span>
+              </div>
+            </div>
+            <div className="comp-card-actions">
+              <button
+                type="button"
+                className="comp-add-btn"
+                disabled={readOnly}
+                onClick={() => addComponentToCanvas(c.id)}
+                title={readOnly ? 'Fork proyek terlebih dahulu untuk mengedit' : `Tambah ${c.name.id} ke kanvas`}
+                aria-label={`Tambah ${c.name.id} ke kanvas`}
+              >
+                <PlusIcon size={14} />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+
+  const codeAndOutputContent = (
+    <section className="pane-right" aria-label="Editor Kode dan Output">
+      <div className={`code-section ${mobileTab === 'output' ? 'is-mobile-hidden' : ''}`}>
+        <div className="pane-head">
+          <div className="pane-head-left">
+            <span className="pane-title icon-inline">
+              <CodeBracketsIcon size={15} />
+              <span>sketch.ino</span>
+            </span>
+            <select
+              aria-label="Pilih board Arduino"
+              className="board-select"
+              disabled={readOnly}
+              value={project.board}
+              onChange={(e) =>
+                setProject((prev) => ({
+                  ...prev,
+                  board: e.target.value as KanvasProject['board'],
+                }))
+              }
+            >
+              <option value="arduino:avr:uno">Arduino UNO</option>
+              <option value="arduino:avr:nano">Arduino Nano</option>
+              <option value="arduino:avr:mega">Arduino Mega 2560</option>
+            </select>
+          </div>
+          <button
+            type="button"
+            className="mini-btn icon-btn tablet-only-btn"
+            aria-label="Tutup panel kode"
+            onClick={() => setTabletCodeOpen(false)}
+          >
+            <CloseIcon size={14} />
+          </button>
+        </div>
+        <div className="editor-wrap">
+          <CodeEditor
+            value={project.sketch}
+            theme={theme}
+            readOnly={readOnly}
+            focusLocation={editorFocusLoc}
+            onChange={(next) =>
+              setProject((prev) => ({
+                ...prev,
+                sketch: next,
+              }))
+            }
+          />
+        </div>
+      </div>
+
+      <div className={`output-section ${mobileTab === 'code' ? 'is-mobile-hidden' : ''}`}>
+        <div className="pane-head">
+          <div className="output-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={outputTab === 'compiler'}
+              className={`cat-tab icon-inline ${outputTab === 'compiler' ? 'is-active' : ''}`}
+              onClick={() => setOutputTab('compiler')}
+            >
+              {compiling || compileResult ? (
+                <span
+                  className={`sim-dot ${
+                    compiling
+                      ? 'is-compiling'
+                      : compileResult?.ok
+                        ? 'is-running'
+                        : 'is-error'
+                  }`}
+                  aria-hidden="true"
+                />
+              ) : (
+                <TerminalIcon size={14} />
+              )}
+              <span>Compiler</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={outputTab === 'serial'}
+              className={`cat-tab icon-inline ${outputTab === 'serial' ? 'is-active' : ''}`}
+              onClick={() => setOutputTab('serial')}
+            >
+              <span className={`sim-dot ${simRunning ? 'is-running' : ''}`} aria-hidden="true" />
+              <span>Serial</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={outputTab === 'libraries'}
+              className={`cat-tab icon-inline ${outputTab === 'libraries' ? 'is-active' : ''}`}
+              onClick={() => setOutputTab('libraries')}
+            >
+              <BookLibraryIcon size={14} />
+              <span>Library ({libraries.length})</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="output-body">
+          {outputTab === 'compiler' ? (
+            <CompilerOutput
+              compiling={compiling}
+              board={project.board}
+              result={compileResult}
+              readOnly={readOnly}
+              onCompile={() => handleCompile()}
+              onDownloadHex={downloadHex}
+              onJumpToLine={(line, col) => {
+                setEditorFocusLoc({ line, col, seq: Date.now() });
+                if (window.innerWidth < 640) {
+                  setMobileTab('code');
+                }
+              }}
+            />
+          ) : outputTab === 'serial' ? (
+            <SerialMonitor
+              output={serialOutput}
+              running={simRunning}
+              baudRate={simState?.baudRate ?? 9600}
+              onClear={() => setSerialOutput('')}
+              onSend={(text) => engineRef.current?.push_serial_rx(text)}
+            />
+          ) : (
+            <div className="lib-grid">
+              {libraries.map((lib) => (
+                <div key={lib.cliName} className="lib-item">
+                  <div className="lib-item-head">
+                    <code>#include &lt;{lib.headerName}&gt;</code>
+                    <span className="comp-badge">{lib.isBuiltIn ? 'Offline' : 'Siap'}</span>
+                  </div>
+                  <p className="lib-desc">{lib.description}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+
+  return (
+    <div className="app-shell">
+      {/* Top Bar */}
+      <header className="topbar">
+        <div className="topbar-left">
+          <button
+            type="button"
+            className="btn-secondary icon-btn desktop-only-btn"
+            title={catalogOpen ? 'Sembunyikan katalog komponen (A)' : 'Tampilkan katalog komponen (A)'}
+            aria-label={catalogOpen ? 'Sembunyikan katalog komponen' : 'Tampilkan katalog komponen'}
+            aria-pressed={catalogOpen}
+            onClick={() => setCatalogOpen((v) => !v)}
+          >
+            <PanelLeftIcon size={15} />
+          </button>
+          <a href="/" className="brand-mark" aria-label="Beranda Simulator IoT">
+            <BrandCircuitIcon size={18} className="brand-icon" />
+            <span className="brand-name">Kanvas IoT</span>
+          </a>
+          <input
+            type="text"
+            className="title-input"
+            aria-label="Judul proyek"
+            readOnly={readOnly}
+            value={project.title}
+            onChange={(e) =>
+              setProject((prev) => ({ ...prev, title: e.target.value.slice(0, 100) }))
+            }
+          />
+          <span className="save-pill">{saveLabel}</span>
+        </div>
+
+        <div className="topbar-actions">
+          {!readOnly && (
+            <select
+              className="examples-select hide-on-xs"
+              aria-label="Muat rangkaian contoh"
+              value={selectedExample}
+              onChange={(e) => {
+                if (e.target.value) void handleLoadExample(e.target.value);
+                else setSelectedExample('');
+              }}
+            >
+              <option value="">Contoh...</option>
+              {EXAMPLE_TEMPLATES.map((ex) => (
+                <option key={ex.id} value={ex.id}>
+                  {ex.label}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            className="btn-secondary tablet-only-btn"
+            onClick={() => setTabletDrawerOpen((v) => !v)}
+          >
+            <GridComponentsIcon size={15} />
+            <span>Komponen</span>
+          </button>
+          <button
+            type="button"
+            className="btn-secondary tablet-only-btn"
+            onClick={() => setTabletCodeOpen((v) => !v)}
+          >
+            <CodeBracketsIcon size={15} />
+            <span>Kode</span>
+          </button>
+
+          {!readOnly && (
+            <button
+              type="button"
+              className="btn-secondary hide-on-xs"
+              onClick={() => setProjectsOpen(true)}
+            >
+              <FolderIcon size={15} />
+              <span>Proyek ({localProjects.length})</span>
+            </button>
+          )}
+          {!readOnly && (
+            <button
+              type="button"
+              className="btn-secondary hide-on-xs"
+              onClick={() => setShareOpen(true)}
+            >
+              <ShareIcon size={15} />
+              <span>Bagikan</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={compiling || simStarting}
+            onClick={() => handleCompile()}
+          >
+            <CompileBoltIcon size={15} />
+            <span className="hide-on-xs">{compiling ? 'Mengompilasi...' : 'Compile'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`btn-primary ${simRunning ? 'is-sim-running' : ''}`}
+            disabled={compiling || simStarting}
+            onClick={handleToggleRun}
+          >
+            {simRunning ? <StopIcon size={14} /> : <PlayIcon size={14} />}
+            <span>{simStarting ? 'Menyiapkan...' : simRunning ? 'Hentikan' : 'Jalankan'}</span>
+          </button>
+
+          {simRunning && (
+            <>
+              <select
+                className="sim-speed-select hide-on-xs"
+                aria-label="Kecepatan simulasi"
+                value={String(simSpeed)}
+                onChange={(e) => setSimSpeed(Number(e.target.value))}
+              >
+                <option value="0.1">0.1×</option>
+                <option value="0.5">0.5×</option>
+                <option value="1">1×</option>
+                <option value="4">4×</option>
+              </select>
+              <button
+                type="button"
+                className="btn-secondary icon-btn hide-on-xs"
+                title={soundMuted ? 'Aktifkan suara buzzer' : 'Bisukan suara buzzer'}
+                aria-label={soundMuted ? 'Aktifkan suara buzzer' : 'Bisukan suara buzzer'}
+                aria-pressed={soundMuted}
+                onClick={() => setSoundMuted((m) => !m)}
+              >
+                {soundMuted ? <VolumeOffIcon size={14} /> : <VolumeOnIcon size={14} />}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary icon-btn hide-on-xs"
+                title="Reset simulasi MCU"
+                aria-label="Reset simulasi MCU"
+                onClick={handleResetSim}
+              >
+                <RotateCcwIcon size={14} />
+              </button>
+              <span className="sim-clock mono-num hide-on-xs" title="Waktu simulasi AVR 16 MHz">
+                {((simState?.simTimeMs ?? 0) / 1000).toFixed(2)}s
+              </span>
+            </>
+          )}
+
+          <button
+            type="button"
+            className="btn-secondary icon-btn"
+            title={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+            aria-label={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          >
+            {theme === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
+          </button>
+        </div>
+      </header>
+
+      {/* Shared Project Read-Only Banner */}
+      {sharedSlug && !sharedBannerHidden && (
+        <div className="shared-banner" role="status">
+          <span>
+            Proyek bersama <strong>/p/{sharedSlug}</strong> · {sharedViews}x dilihat (Mode baca)
+          </span>
+          <div className="shared-banner-actions">
+            <button type="button" className="btn-primary" onClick={handleForkShared}>
+              Fork ke Workspace Saya
+            </button>
+            <button
+              type="button"
+              className="banner-close-btn"
+              aria-label="Tutup info proyek bersama"
+              title="Tutup banner"
+              onClick={() => setSharedBannerHidden(true)}
+            >
+              <CloseIcon size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Responsive Workbench */}
+      <main className={`workbench ${!catalogOpen ? 'is-catalog-collapsed' : ''}`}>
+        {/* Desktop & Mobile/Tablet Component Pane */}
+        <div
+          className={`slot-components ${tabletDrawerOpen ? 'is-tablet-open' : ''} ${
+            mobileTab === 'components' ? 'is-mobile-active' : ''
+          }`}
+        >
+          {componentDrawerContent}
+        </div>
+        {tabletDrawerOpen && (
+          <div className="tablet-backdrop" onClick={() => setTabletDrawerOpen(false)} />
+        )}
+
+        {/* Circuit Canvas */}
+        <section
+          className={`slot-canvas ${mobileTab === 'canvas' ? 'is-mobile-active' : ''}`}
+          aria-label="Area Kanvas Rangkaian"
+        >
+          <CircuitCanvas
+            catalogMap={catalogMap}
+            components={project.circuit.components}
+            wires={project.circuit.wires}
+            viewport={project.circuit.viewport}
+            activeWireColor={wireColor}
+            readOnly={readOnly}
+            simState={simState}
+            canUndo={circuitHistory.past.length > 0}
+            canRedo={circuitHistory.future.length > 0}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onOpenKeys={() => setKeysOpen(true)}
+            onChangeWireColor={setWireColor}
+            onChangeViewport={(vp) =>
+              setProject((prev) => ({
+                ...prev,
+                circuit: { ...prev.circuit, viewport: vp },
+              }))
+            }
+            onUpdateComponent={(uid, patch, coalesceKey) =>
+              mutateCircuit(
+                (circuit) => ({
+                  ...circuit,
+                  components: circuit.components.map((c) =>
+                    c.uid === uid ? { ...c, ...patch } : c,
+                  ),
+                }),
+                coalesceKey,
+              )
+            }
+            onInteractProp={handleInteractProp}
+            onDeleteComponent={(uid) =>
+              mutateCircuit((circuit) => ({
+                ...circuit,
+                components: circuit.components.filter((c) => c.uid !== uid),
+                wires: circuit.wires.filter(
+                  (w) => w.from.uid !== uid && w.to.uid !== uid,
+                ),
+              }))
+            }
+            onDropNewComponent={(typeId, x, y) => addComponentToCanvas(typeId, x, y)}
+            onAddWire={(from: WireEndpoint, to: WireEndpoint) =>
+              mutateCircuit((circuit) => ({
+                ...circuit,
+                wires: [
+                  ...circuit.wires,
+                  {
+                    id: createId('w'),
+                    from,
+                    to,
+                    color: wireColor,
+                    waypoints: [],
+                  },
+                ],
+              }))
+            }
+            onDeleteWire={(id) =>
+              mutateCircuit((circuit) => ({
+                ...circuit,
+                wires: circuit.wires.filter((w) => w.id !== id),
+              }))
+            }
+            onUpdateWireColor={(id, color) =>
+              mutateCircuit((circuit) => ({
+                ...circuit,
+                wires: circuit.wires.map((w) => (w.id === id ? { ...w, color } : w)),
+              }))
+            }
+          />
+        </section>
+
+        {/* Code Editor & Output Pane */}
+        <div
+          className={`slot-right ${tabletCodeOpen ? 'is-tablet-open' : ''} ${
+            mobileTab === 'code' || mobileTab === 'output' ? 'is-mobile-active' : ''
+          }`}
+        >
+          {codeAndOutputContent}
+        </div>
+      </main>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="mobile-bottom-nav" aria-label="Navigasi ruang kerja mobile">
+        <button
+          type="button"
+          className={`mnav-btn ${mobileTab === 'canvas' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'canvas'}
+          onClick={() => setMobileTab('canvas')}
+        >
+          <CanvasBoardIcon size={17} />
+          <span>Kanvas</span>
+        </button>
+        <button
+          type="button"
+          className={`mnav-btn ${mobileTab === 'components' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'components'}
+          onClick={() => setMobileTab('components')}
+        >
+          <GridComponentsIcon size={17} />
+          <span>Komponen</span>
+        </button>
+        <button
+          type="button"
+          className={`mnav-btn ${mobileTab === 'code' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'code'}
+          onClick={() => setMobileTab('code')}
+        >
+          <CodeBracketsIcon size={17} />
+          <span>Kode</span>
+        </button>
+        <button
+          type="button"
+          className={`mnav-btn ${mobileTab === 'output' ? 'is-active' : ''}`}
+          aria-pressed={mobileTab === 'output'}
+          onClick={() => setMobileTab('output')}
+        >
+          <TerminalIcon size={17} />
+          <span>Output</span>
+        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            className="mnav-btn"
+            onClick={() => setProjectsOpen(true)}
+          >
+            <FolderIcon size={17} />
+            <span>Proyek</span>
+          </button>
+        )}
+      </nav>
+
+      {/* Toast */}
+      {toast && (
+        <div className="toast-pill" role="status" aria-live="polite">
+          <span>{toast}</span>
+          <button
+            type="button"
+            className="banner-close-btn"
+            aria-label="Tutup notifikasi"
+            title="Tutup notifikasi"
+            onClick={() => setToast(null)}
+          >
+            <CloseIcon size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Modals */}
+      <ProjectsModal
+        open={projectsOpen}
+        projects={localProjects}
+        activeId={project.id}
+        onClose={() => setProjectsOpen(false)}
+        onSelect={(p) => {
+          stopSimulation();
+          setProject(p);
+          resetHistory();
+          setCompileResult(null);
+          setCompiledKey(null);
+          setSerialOutput('');
+        }}
+        onCreateStarter={async () => {
+          stopSimulation();
+          const next = createStarterProject(`Blink UNO #${localProjects.length + 1}`);
+          await saveLocalProject(next);
+          setLocalProjects(await listLocalProjects());
+          setProject(next);
+          resetHistory();
+          setCompileResult(null);
+          setCompiledKey(null);
+          setSerialOutput('');
+          setProjectsOpen(false);
+        }}
+        onCreateBlank={async () => {
+          stopSimulation();
+          const next = createBlankProject(`Proyek Baru #${localProjects.length + 1}`);
+          await saveLocalProject(next);
+          setLocalProjects(await listLocalProjects());
+          setProject(next);
+          resetHistory();
+          setCompileResult(null);
+          setCompiledKey(null);
+          setSerialOutput('');
+          setProjectsOpen(false);
+        }}
+        onDelete={async (id) => {
+          await deleteLocalProject(id);
+          const list = await listLocalProjects();
+          setLocalProjects(list);
+          if (project.id === id && list[0]) {
+            setProject(list[0]);
+            resetHistory();
+          }
+        }}
+        onExport={() => downloadProjectFile(project)}
+        onShare={() => {
+          setProjectsOpen(false);
+          setShareOpen(true);
+        }}
+        onImportFile={async (file) => {
+          try {
+            const text = await file.text();
+            const parsed = parseProjectFile(text);
+            await saveLocalProject(parsed);
+            setLocalProjects(await listLocalProjects());
+            setProject(parsed);
+            resetHistory();
+            setProjectsOpen(false);
+            setToast(`Berhasil mengimpor "${parsed.title}"`);
+          } catch (e) {
+            setToast(e instanceof Error ? e.message : 'Gagal membaca berkas.');
+          }
+        }}
+      />
+
+      <ShareModal
+        open={shareOpen}
+        shareUrl={lastShareSlug ? `/p/${lastShareSlug}` : null}
+        busy={shareBusy}
+        error={shareError}
+        hasEditToken={canUpdateShare}
+        onClose={() => setShareOpen(false)}
+        onClearError={() => setShareError(null)}
+        onPublish={handlePublishShare}
+        onUpdateExisting={handleUpdateShare}
+      />
+
+      <ComponentDetailModal
+        spec={detailComp}
+        readOnly={readOnly}
+        onClose={() => setDetailComp(null)}
+        onAdd={(typeId) => addComponentToCanvas(typeId)}
+      />
+
+      <KeysModal open={keysOpen} onClose={() => setKeysOpen(false)} />
+    </div>
+  );
+};

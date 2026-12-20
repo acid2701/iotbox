@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "source": "iotbox-catalog",
+  "count": 20,
+  "libraries": [
+    {
+      "cliName": "Servo",
+      "headerName": "Servo.h",
+      "description": "Kontrol motor servo RC (SG90, MG996R) pada pin PWM/digital (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "DHT sensor library",
+      "headerName": "DHT.h",
+      "description": "Membaca suhu & kelembaban dari sensor DHT11 / DHT22.",
+      "zipUrl": "https://github.com/adafruit/DHT-sensor-library/archive/refs/heads/master.zip",
+      "isBuiltIn": false
+    },
+    {
+      "cliName": "LiquidCrystal I2C",
+      "headerName": "LiquidCrystal_I2C.h",
+      "description": "Kontrol layar LCD 16×2 / 20×4 melalui modul expander I2C PCF8574 (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "Adafruit GFX Library",
+      "headerName": "Adafruit_GFX.h",
+      "description": "Library grafis inti (teks, garis, lingkaran, bitmap) untuk layar OLED/TFT.",
+      "zipUrl": "https://github.com/adafruit/Adafruit-GFX-Library/archive/refs/heads/master.zip",
+      "isBuiltIn": false
+    },
+    {
+      "cliName": "Adafruit SSD1306",
+      "headerName": "Adafruit_SSD1306.h",
+      "description": "Driver layar OLED monokrom 128×64 I2C (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "Keypad",
+      "headerName": "Keypad.h",
+      "description": "Membaca matriks tombol Keypad 4×4 / 4×3 (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "TM1637Display",
+      "headerName": "TM1637Display.h",
+      "description": "Kontrol layar 4-Digit 7-Segment TM1637 (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "RTClib",
+      "headerName": "RTClib.h",
+      "description": "Membaca jam & tanggal nyata dari modul RTC DS3231 I2C (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "Adafruit NeoPixel",
+      "headerName": "Adafruit_NeoPixel.h",
+      "description": "Kontrol LED Strip WS2812B 8-LED addressable RGB (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "LedControl",
+      "headerName": "LedControl.h",
+      "description": "Kontrol modul LED Matrix 8×8 MAX7219 per piksel / baris / kolom (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "MFRC522",
+      "headerName": "MFRC522.h",
+      "description": "Membaca kartu & UID RFID-RC522 13.56 MHz (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "MPU6050",
+      "headerName": "MPU6050.h",
+      "description": "Membaca akselerometer, giroskop, Pitch & Roll I2C MPU6050 (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "Stepper",
+      "headerName": "Stepper.h",
+      "description": "Kontrol motor stepper 4-fase 28BYJ-48 + ULN2003 (bawaan offline).",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "NewPing",
+      "headerName": "NewPing.h",
+      "description": "Pembacaan cepat & stabil untuk sensor jarak ultrasonik HC-SR04.",
+      "zipUrl": "https://github.com/livetronic/Arduino-NewPing/archive/refs/heads/master.zip",
+      "isBuiltIn": false
+    },
+    {
+      "cliName": "FastLED",
+      "headerName": "FastLED.h",
+      "description": "Kontrol LED strip addressable (WS2812B / NeoPixel) performa tinggi.",
+      "zipUrl": "https://github.com/FastLED/FastLED/archive/refs/heads/master.zip",
+      "isBuiltIn": false
+    },
+    {
+      "cliName": "AccelStepper",
+      "headerName": "AccelStepper.h",
+      "description": "Kontrol motor stepper dengan akselerasi & multi-stepper.",
+      "zipUrl": "https://github.com/waspinator/AccelStepper/archive/refs/heads/master.zip",
+      "isBuiltIn": false
+    },
+    {
+      "cliName": "Wire",
+      "headerName": "Wire.h",
+      "description": "Komunikasi bus I2C / TWI bawaan ArduinoCore-avr.",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "SPI",
+      "headerName": "SPI.h",
+      "description": "Komunikasi bus SPI bawaan ArduinoCore-avr.",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "EEPROM",
+      "headerName": "EEPROM.h",
+      "description": "Baca/tulis memori non-volatile EEPROM bawaan AVR.",
+      "zipUrl": null,
+      "isBuiltIn": true
+    },
+    {
+      "cliName": "SoftwareSerial",
+      "headerName": "SoftwareSerial.h",
+      "description": "Komunikasi serial UART tambahan di pin digital bawaan AVR.",
+      "zipUrl": null,
+      "isBuiltIn": true
+    }
+  ]
+}
