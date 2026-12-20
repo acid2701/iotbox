@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CatalogComponent, CatalogPin, KanvasProject } from '../types';
+import { CatalogComponent, CatalogPin, KanvasProject, ProjectSummary, ProjectVisibility } from '../types';
 import { ComponentDetailPreview, pinFill } from './ComponentArt';
 import {
   ArchiveZipIcon,
@@ -22,6 +22,11 @@ interface ProjectsModalProps {
   open: boolean;
   projects: KanvasProject[];
   activeId: string;
+  cloudAccountProjects: ProjectSummary[];
+  cloudGuestProjects: ProjectSummary[];
+  cloudLoading: boolean;
+  cloudError: string | null;
+  signedIn: boolean;
   onClose: () => void;
   onSelect: (project: KanvasProject) => void;
   onCreateStarter: () => void;
@@ -31,12 +36,27 @@ interface ProjectsModalProps {
   onOpenExportHub: () => void;
   onShare: () => void;
   onImportFile: (file: File) => void;
+  onOpenCloudSlug: (slug: string) => void;
+  onChangeCloudVisibility: (slug: string, vis: ProjectVisibility) => void;
+  onDeleteCloudProject: (slug: string) => void;
+  onClaimGuestProjects: () => void;
 }
+
+const VIS_LABELS: Record<ProjectVisibility, string> = {
+  private: 'Privat',
+  unlisted: 'Link',
+  public: 'Publik',
+};
 
 export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   open,
   projects,
   activeId,
+  cloudAccountProjects,
+  cloudGuestProjects,
+  cloudLoading,
+  cloudError,
+  signedIn,
   onClose,
   onSelect,
   onCreateStarter,
@@ -46,6 +66,10 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onOpenExportHub,
   onShare,
   onImportFile,
+  onOpenCloudSlug,
+  onChangeCloudVisibility,
+  onDeleteCloudProject,
+  onClaimGuestProjects,
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -60,13 +84,54 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
 
   if (!open) return null;
 
+  const renderCloudRow = (cp: ProjectSummary) => (
+    <div key={cp.slug} className="project-row cloud-project-row">
+      <button
+        type="button"
+        className="project-row-main"
+        onClick={() => {
+          onOpenCloudSlug(cp.slug);
+          onClose();
+        }}
+      >
+        <span className="project-row-title">{cp.title}</span>
+        <span className="project-row-meta">
+          /p/{cp.slug} · {cp.board} · {cp.views}x dilihat · {VIS_LABELS[cp.visibility]}
+        </span>
+      </button>
+      <div className="cloud-row-controls">
+        <select
+          className="vis-select"
+          aria-label={`Visibilitas ${cp.title}`}
+          value={cp.visibility}
+          onChange={(e) => onChangeCloudVisibility(cp.slug, e.target.value as ProjectVisibility)}
+        >
+          <option value="private">Privat</option>
+          <option value="unlisted">Link</option>
+          <option value="public">Publik</option>
+        </select>
+        <button
+          type="button"
+          className="mini-btn is-danger icon-btn"
+          title={`Hapus proyek cloud ${cp.title}`}
+          aria-label={`Hapus proyek cloud ${cp.title}`}
+          onClick={() => onDeleteCloudProject(cp.slug)}
+        >
+          <TrashIcon size={14} />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-proj-title" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card modal-card-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <h2 id="modal-proj-title">Proyek Tersimpan di Browser</h2>
-            <p className="modal-sub">Tersimpan otomatis di IndexedDB dan dapat diekspor sebagai berkas .kanvas.json.</p>
+            <h2 id="modal-proj-title">Proyek Saya (Lokal &amp; Cloud)</h2>
+            <p className="modal-sub">
+              Tersimpan otomatis di IndexedDB browser ini. Proyek tamu di server dipisahkan per perangkat lewat cookie aman <code>HttpOnly</code>, jadi beda perangkat atau browser tetap punya daftar proyek berbeda walau satu Wi-Fi.
+            </p>
           </div>
           <button type="button" className="mini-btn icon-btn" onClick={onClose} aria-label="Tutup jendela proyek">
             <CloseIcon size={15} />
@@ -99,7 +164,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
           </button>
           <button type="button" className="btn-secondary" onClick={onShare}>
             <ShareIcon size={14} />
-            <span>Bagikan Link</span>
+            <span>Bagikan / Simpan Cloud</span>
           </button>
           <button type="button" className="btn-secondary" onClick={() => fileRef.current?.click()}>
             <UploadIcon size={14} />
@@ -118,6 +183,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
           />
         </div>
 
+        <div className="projects-section-head">Lokal di Browser Ini ({projects.length})</div>
         <div className="project-list">
           {projects.length === 0 ? (
             <p className="empty-hint">Belum ada proyek lokal tersimpan.</p>
@@ -152,6 +218,37 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
             ))
           )}
         </div>
+
+        <div className="projects-section-head">
+          <span>{signedIn ? 'Cloud Akun Saya' : 'Cloud Perangkat Ini (Tamu)'}</span>
+          {signedIn && cloudGuestProjects.length > 0 && (
+            <button type="button" className="mini-btn" onClick={onClaimGuestProjects}>
+              Klaim {cloudGuestProjects.length} proyek perangkat ini
+            </button>
+          )}
+        </div>
+        <div className="project-list">
+          {cloudLoading ? (
+            <p className="empty-hint">Memuat daftar proyek cloud...</p>
+          ) : cloudError ? (
+            <p className="empty-hint">{cloudError}</p>
+          ) : signedIn ? (
+            <>
+              {cloudAccountProjects.length === 0 && cloudGuestProjects.length === 0 ? (
+                <p className="empty-hint">Belum ada proyek tersimpan di cloud. Gunakan tombol Bagikan / Simpan Cloud.</p>
+              ) : (
+                <>
+                  {cloudAccountProjects.map(renderCloudRow)}
+                  {cloudGuestProjects.map(renderCloudRow)}
+                </>
+              )}
+            </>
+          ) : cloudGuestProjects.length === 0 ? (
+            <p className="empty-hint">Belum ada proyek cloud dari perangkat ini.</p>
+          ) : (
+            cloudGuestProjects.map(renderCloudRow)
+          )}
+        </div>
       </div>
     </div>
   );
@@ -160,9 +257,11 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
 interface ShareModalProps {
   open: boolean;
   shareUrl: string | null;
+  visibility: ProjectVisibility;
   busy: boolean;
   error: string | null;
   hasEditToken: boolean;
+  onChangeVisibility: (vis: ProjectVisibility) => void;
   onClose: () => void;
   onClearError?: () => void;
   onPublish: () => void;
@@ -172,9 +271,11 @@ interface ShareModalProps {
 export const ShareModal: React.FC<ShareModalProps> = ({
   open,
   shareUrl,
+  visibility,
   busy,
   error,
   hasEditToken,
+  onChangeVisibility,
   onClose,
   onClearError,
   onPublish,
@@ -201,12 +302,26 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <h2 id="modal-share-title">Bagikan Proyek ke Publik</h2>
-            <p className="modal-sub">Snapshot rangkaian dan kode .ino disimpan di server agar bisa dibuka dan disalin (Fork) lewat tautan.</p>
+            <h2 id="modal-share-title">Simpan &amp; Bagikan Proyek</h2>
+            <p className="modal-sub">Pilih tingkat akses proyek: privat (hanya perangkat atau akun ini), lewat link, atau publik.</p>
           </div>
           <button type="button" className="mini-btn icon-btn" onClick={onClose} aria-label="Tutup jendela bagikan">
             <CloseIcon size={15} />
           </button>
+        </div>
+
+        <div className="share-vis-row">
+          <label htmlFor="share-visibility-select" className="field-label">Visibilitas Proyek</label>
+          <select
+            id="share-visibility-select"
+            className="text-input"
+            value={visibility}
+            onChange={(e) => onChangeVisibility(e.target.value as ProjectVisibility)}
+          >
+            <option value="private">Privat (hanya akun / perangkat pembuat)</option>
+            <option value="unlisted">Tidak terdaftar (bisa dibuka lewat tautan)</option>
+            <option value="public">Publik (siap tampil di Feed Fase 7)</option>
+          </select>
         </div>
 
         {error && (
@@ -228,7 +343,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
         {fullUrl ? (
           <div className="share-result">
-            <label htmlFor="share-link-input" className="field-label">Tautan Publik Proyek</label>
+            <label htmlFor="share-link-input" className="field-label">Tautan Proyek</label>
             <div className="share-link-row">
               <input id="share-link-input" type="text" readOnly value={fullUrl} className="text-input" />
               <button
@@ -250,14 +365,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 </button>
               )}
               <button type="button" className="btn-secondary" disabled={busy} onClick={onPublish}>
-                {busy ? 'Menyimpan...' : 'Buat Link Baru'}
+                {busy ? 'Menyimpan...' : 'Simpan Sebagai Link Baru'}
               </button>
             </div>
           </div>
         ) : (
           <div className="modal-actions">
             <button type="button" className="btn-primary" disabled={busy} onClick={onPublish}>
-              {busy ? 'Membuat tautan...' : 'Buat Tautan Publik Sekarang'}
+              {busy ? 'Menyimpan proyek...' : 'Simpan ke Server & Buat Tautan'}
             </button>
           </div>
         )}

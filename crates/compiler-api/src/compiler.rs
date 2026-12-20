@@ -63,6 +63,13 @@ impl RateLimiter {
     }
 
     pub fn allow(&self, key: &str) -> bool {
+        self.allow_with_limit(key, self.max_requests)
+    }
+
+    pub fn allow_with_limit(&self, key: &str, max_requests: usize) -> bool {
+        if max_requests == 0 {
+            return false;
+        }
         let now = Instant::now();
         let mut map = self.hits.lock().unwrap_or_else(|e| e.into_inner());
         let queue = map.entry(key.to_string()).or_default();
@@ -73,7 +80,7 @@ impl RateLimiter {
                 break;
             }
         }
-        if queue.len() >= self.max_requests {
+        if queue.len() >= max_requests {
             return false;
         }
         queue.push_back(now);
@@ -186,7 +193,23 @@ pub async fn compile_handler(
     }
 
     let ip = extract_client_ip(&headers, Some(addr.ip()));
-    if !state.compile_limiter.allow(&ip) {
+    let (compiler_on, compile_limit) = state.projects.with_conn(|conn| {
+        (
+            crate::settings::get_bool_setting(conn, "flag_compiler_enabled", &state.master_key, true),
+            crate::settings::get_usize_setting(conn, "rate_compile_per_min", &state.master_key, 20, 1, 300),
+        )
+    });
+    if !compiler_on {
+        return err_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            board,
+            "Layanan compiler sedang dinonaktifkan sementara oleh admin.",
+            String::new(),
+            String::new(),
+            0,
+        );
+    }
+    if !state.compile_limiter.allow_with_limit(&ip, compile_limit) {
         return err_response(
             StatusCode::TOO_MANY_REQUESTS,
             board,

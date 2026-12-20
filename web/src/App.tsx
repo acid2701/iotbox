@@ -1,11 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  claimGuestProjects,
   compileSketch,
   createSharedProject,
+  deleteCloudProject,
+  fetchAuthMe,
   fetchCatalog,
   fetchSharedProject,
+  listMyCloudProjects,
+  logoutAccount,
+  updateProjectVisibility,
   updateSharedProject,
 } from './api';
+import { AdminPage } from './components/AdminPage';
+import { AuthModal } from './components/AuthModal';
 import { CircuitCanvas, WIRE_COLORS } from './components/CircuitCanvas';
 import { componentBoxSize, ComponentThumb } from './components/ComponentArt';
 import { CodeEditor } from './components/CodeEditor';
@@ -35,6 +43,7 @@ import {
   StopIcon,
   SunIcon,
   TerminalIcon,
+  UserIcon,
   VolumeOffIcon,
   VolumeOnIcon,
   WaveformIcon,
@@ -76,6 +85,7 @@ import {
   saveLocalProject,
 } from './storage';
 import {
+  AuthMeResponse,
   CatalogComponent,
   CatalogLibrary,
   CompileResult,
@@ -86,6 +96,8 @@ import {
   LogicTraceBatch,
   MobileTab,
   PlacedComponent,
+  ProjectSummary,
+  ProjectVisibility,
   ProtoEvent,
   SimSnapshot,
   ThemeMode,
@@ -215,7 +227,18 @@ export const App: React.FC = () => {
   const [shareOpen, setShareOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [shareVisibility, setShareVisibility] = useState<ProjectVisibility>('unlisted');
   const [sharedBannerHidden, setSharedBannerHidden] = useState(false);
+  const [routePath, setRoutePath] = useState<string>(() => window.location.pathname);
+  const [auth, setAuth] = useState<AuthMeResponse | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [announcementHidden, setAnnouncementHidden] = useState(false);
+  const [cloudAccountProjects, setCloudAccountProjects] = useState<ProjectSummary[]>([]);
+  const [cloudGuestProjects, setCloudGuestProjects] = useState<ProjectSummary[]>([]);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -508,11 +531,12 @@ export const App: React.FC = () => {
       if (sharedSlug) {
         setLocalProjects(list);
         try {
-          const shared = await fetchSharedProject(sharedSlug);
+          const shared = await fetchSharedProject(sharedSlug, getEditToken(sharedSlug));
           if (!active) return;
           setProject(shared.project);
           setSharedViews(shared.views);
           setLastShareSlug(shared.slug);
+          if (shared.visibility) setShareVisibility(shared.visibility);
           setSaveLabel('Mode Baca');
         } catch (err) {
           setToast(err instanceof Error ? err.message : 'Gagal memuat proyek bersama.');
@@ -1117,13 +1141,96 @@ export const App: React.FC = () => {
     setToast('Proyek disalin ke workspace Anda');
   }
 
+  async function refreshAuth() {
+    try {
+      const me = await fetchAuthMe();
+      setAuth(me);
+    } catch {
+      // Abaikan jika offline
+    }
+  }
+
+  async function refreshCloudProjects() {
+    setCloudLoading(true);
+    setCloudError(null);
+    try {
+      const res = await listMyCloudProjects();
+      setCloudAccountProjects(res.accountProjects);
+      setCloudGuestProjects(res.guestProjects);
+    } catch (e) {
+      setCloudError(e instanceof Error ? e.message : 'Gagal memuat proyek cloud.');
+    } finally {
+      setCloudLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshAuth();
+    const params = new URLSearchParams(window.location.search);
+    const authErr = params.get('auth_error');
+    if (authErr) {
+      setAuthError(authErr);
+      setAuthOpen(true);
+      params.delete('auth_error');
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+      window.history.replaceState({}, '', next);
+    }
+    const onPop = () => {
+      setRoutePath(window.location.pathname);
+      setSharedSlug(detectSharedSlug());
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
+    if (projectsOpen) {
+      void refreshCloudProjects();
+    }
+  }, [projectsOpen]);
+
+  function navigateTo(path: string) {
+    window.history.pushState({}, '', path);
+    setRoutePath(path);
+    const m = path.match(/^\/p\/([a-zA-Z0-9_-]+)/);
+    setSharedSlug(m ? m[1] : null);
+  }
+
+  async function handleClaimGuest() {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const res = await claimGuestProjects();
+      setToast(`${res.claimed} proyek perangkat ini dipindahkan ke akun Anda.`);
+      await Promise.all([refreshAuth(), refreshCloudProjects()]);
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : 'Gagal mengklaim proyek.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    setAuthBusy(true);
+    try {
+      await logoutAccount();
+      setAuthOpen(false);
+      await Promise.all([refreshAuth(), refreshCloudProjects()]);
+      setToast('Anda sudah keluar dari akun.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
   async function handlePublishShare() {
     setShareBusy(true);
     setShareError(null);
     try {
-      const res = await createSharedProject(project);
+      const res = await createSharedProject(project, shareVisibility);
       saveEditToken(res.slug, res.editToken);
       setLastShareSlug(res.slug);
+      setShareVisibility(res.visibility);
+      await refreshAuth();
     } catch (e) {
       setShareError(e instanceof Error ? e.message : 'Gagal membagikan proyek.');
     } finally {
@@ -1134,12 +1241,11 @@ export const App: React.FC = () => {
   async function handleUpdateShare() {
     if (!lastShareSlug) return;
     const token = getEditToken(lastShareSlug);
-    if (!token) return;
     setShareBusy(true);
     setShareError(null);
     try {
-      await updateSharedProject(lastShareSlug, project, token);
-      setToast('Link proyek bersama diperbarui');
+      await updateSharedProject(lastShareSlug, project, token, shareVisibility);
+      setToast('Proyek cloud & visibilitas diperbarui');
     } catch (e) {
       setShareError(e instanceof Error ? e.message : 'Gagal memperbarui link.');
     } finally {
@@ -1471,6 +1577,18 @@ export const App: React.FC = () => {
     </section>
   );
 
+  if (routePath === '/admin' || routePath.startsWith('/admin/')) {
+    return (
+      <AdminPage
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        auth={auth}
+        onBack={() => navigateTo('/')}
+        onAuthChanged={() => void refreshAuth()}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       {/* Top Bar */}
@@ -1641,6 +1759,19 @@ export const App: React.FC = () => {
           <button
             type="button"
             className="btn-secondary icon-btn"
+            title={auth?.user ? `Akun: ${auth.user.email}` : 'Masuk atau kelola isolasi perangkat'}
+            aria-label={auth?.user ? `Akun ${auth.user.name}` : 'Masuk akun'}
+            onClick={() => {
+              setAuthError(null);
+              setAuthOpen(true);
+            }}
+          >
+            <UserIcon size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="btn-secondary icon-btn"
             title={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
             aria-label={theme === 'dark' ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
             onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
@@ -1649,6 +1780,20 @@ export const App: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {auth?.announcementBanner && !announcementHidden && (
+        <div className="shared-banner announcement-banner" role="status">
+          <span>{auth.announcementBanner}</span>
+          <button
+            type="button"
+            className="banner-close-btn"
+            aria-label="Tutup pengumuman"
+            onClick={() => setAnnouncementHidden(true)}
+          >
+            <CloseIcon size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Shared Project Read-Only Banner */}
       {sharedSlug && !sharedBannerHidden && (
@@ -1845,6 +1990,11 @@ export const App: React.FC = () => {
         open={projectsOpen}
         projects={localProjects}
         activeId={project.id}
+        cloudAccountProjects={cloudAccountProjects}
+        cloudGuestProjects={cloudGuestProjects}
+        cloudLoading={cloudLoading}
+        cloudError={cloudError}
+        signedIn={Boolean(auth?.user)}
         onClose={() => setProjectsOpen(false)}
         onSelect={(p) => {
           stopSimulation();
@@ -1907,18 +2057,51 @@ export const App: React.FC = () => {
             setToast(e instanceof Error ? e.message : 'Gagal membaca berkas.');
           }
         }}
+        onOpenCloudSlug={(slug) => navigateTo(`/p/${slug}`)}
+        onChangeCloudVisibility={async (slug, vis) => {
+          try {
+            await updateProjectVisibility(slug, vis, getEditToken(slug));
+            await refreshCloudProjects();
+            setToast(`Visibilitas /p/${slug} diubah ke ${vis}`);
+          } catch (e) {
+            setToast(e instanceof Error ? e.message : 'Gagal mengubah visibilitas.');
+          }
+        }}
+        onDeleteCloudProject={async (slug) => {
+          try {
+            await deleteCloudProject(slug, getEditToken(slug));
+            await Promise.all([refreshCloudProjects(), refreshAuth()]);
+            setToast(`Proyek cloud /p/${slug} dihapus.`);
+          } catch (e) {
+            setToast(e instanceof Error ? e.message : 'Gagal menghapus proyek cloud.');
+          }
+        }}
+        onClaimGuestProjects={() => void handleClaimGuest()}
       />
 
       <ShareModal
         open={shareOpen}
         shareUrl={lastShareSlug ? `/p/${lastShareSlug}` : null}
+        visibility={shareVisibility}
         busy={shareBusy}
         error={shareError}
-        hasEditToken={canUpdateShare}
+        hasEditToken={canUpdateShare || Boolean(auth?.user && lastShareSlug)}
+        onChangeVisibility={setShareVisibility}
         onClose={() => setShareOpen(false)}
         onClearError={() => setShareError(null)}
         onPublish={handlePublishShare}
         onUpdateExisting={handleUpdateShare}
+      />
+
+      <AuthModal
+        open={authOpen}
+        auth={auth}
+        busy={authBusy}
+        error={authError}
+        onClose={() => setAuthOpen(false)}
+        onClaimGuest={() => void handleClaimGuest()}
+        onLogout={() => void handleLogout()}
+        onOpenAdmin={() => navigateTo('/admin')}
       />
 
       <ComponentDetailModal

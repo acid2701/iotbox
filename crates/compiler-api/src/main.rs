@@ -1,10 +1,14 @@
+mod admin;
+mod auth;
 mod compiler;
 mod projects;
+mod security;
+mod settings;
 
 use axum::{
     extract::DefaultBodyLimit,
-    http::{header, HeaderValue, Method, StatusCode},
-    routing::{get, post},
+    http::{header, HeaderName, HeaderValue, Method, StatusCode},
+    routing::{get, patch, post},
     Json, Router,
 };
 use serde::Serialize;
@@ -12,13 +16,18 @@ use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
-use compiler::{
-    compile_handler, CompilerConfig, RateLimiter, ALLOWED_BOARDS, MAX_SKETCH_BYTES,
+use admin::{
+    admin_audit_logs_handler, admin_get_settings_handler, admin_list_users_handler,
+    admin_overview_handler, admin_update_settings_handler, admin_update_user_handler,
 };
+use auth::{auth_me_handler, logout_handler, oauth_callback_handler, oauth_start_handler};
+use compiler::{compile_handler, CompilerConfig, RateLimiter, ALLOWED_BOARDS, MAX_SKETCH_BYTES};
 use projects::{
-    create_project_handler, get_project_handler, update_project_handler, ProjectStore,
-    MAX_PROJECT_BYTES,
+    claim_guest_projects_handler, create_project_handler, delete_project_handler,
+    get_project_handler, list_my_projects_handler, patch_visibility_handler, update_project_handler,
+    ProjectStore, MAX_PROJECT_BYTES,
 };
+use security::MasterKey;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -27,6 +36,8 @@ pub struct AppState {
     pub compile_limiter: Arc<RateLimiter>,
     pub project_limiter: Arc<RateLimiter>,
     pub projects: Arc<ProjectStore>,
+    pub master_key: MasterKey,
+    pub http: reqwest::Client,
 }
 
 #[derive(Serialize)]
@@ -83,6 +94,10 @@ async fn main() {
             .unwrap_or_else(|_| "/var/lib/iot-simulator/projects.db".to_string()),
     );
     let projects = Arc::new(ProjectStore::open(&db_path).expect("Gagal membuka SQLite projects"));
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build()
+        .expect("Gagal membuat HTTP client");
 
     let state = AppState {
         compiler: CompilerConfig::from_env(),
@@ -90,6 +105,8 @@ async fn main() {
         compile_limiter: Arc::new(RateLimiter::new(20, Duration::from_secs(60))),
         project_limiter: Arc::new(RateLimiter::new(15, Duration::from_secs(3600))),
         projects,
+        master_key: MasterKey::from_env(),
+        http,
     };
 
     let allowed_origins: Vec<HeaderValue> = std::env::var("ALLOWED_ORIGINS")
@@ -108,18 +125,60 @@ async fn main() {
         .collect();
 
     let cors = CorsLayer::new()
-        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::OPTIONS])
-        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::AUTHORIZATION,
+            HeaderName::from_static("x-edit-token"),
+            HeaderName::from_static("x-project-visibility"),
+        ])
+        .allow_credentials(true)
         .allow_origin(AllowOrigin::list(allowed_origins));
 
     let app = Router::new()
         .route("/api/v1/health", get(health_handler))
         .route("/api/v1/compile", post(compile_handler))
+        // Auth & OAuth dinamis
+        .route("/api/v1/auth/me", get(auth_me_handler))
+        .route("/api/v1/auth/logout", post(logout_handler))
+        .route("/api/v1/auth/oauth/{provider}/start", get(oauth_start_handler))
+        .route(
+            "/api/v1/auth/oauth/{provider}/callback",
+            get(oauth_callback_handler),
+        )
+        // Proyek (statis didahulukan sebelum /{slug})
         .route("/api/v1/projects", post(create_project_handler))
+        .route("/api/v1/projects/mine", get(list_my_projects_handler))
+        .route(
+            "/api/v1/projects/claim-guest",
+            post(claim_guest_projects_handler),
+        )
         .route(
             "/api/v1/projects/{slug}",
-            get(get_project_handler).put(update_project_handler),
+            get(get_project_handler)
+                .put(update_project_handler)
+                .delete(delete_project_handler),
         )
+        .route(
+            "/api/v1/projects/{slug}/visibility",
+            patch(patch_visibility_handler),
+        )
+        // Superadmin (/admin)
+        .route("/api/v1/admin/overview", get(admin_overview_handler))
+        .route("/api/v1/admin/users", get(admin_list_users_handler))
+        .route("/api/v1/admin/users/{id}", patch(admin_update_user_handler))
+        .route(
+            "/api/v1/admin/settings",
+            get(admin_get_settings_handler).put(admin_update_settings_handler),
+        )
+        .route("/api/v1/admin/audit-logs", get(admin_audit_logs_handler))
         .layer(DefaultBodyLimit::max(MAX_PROJECT_BYTES))
         .layer(cors)
         .with_state(state);

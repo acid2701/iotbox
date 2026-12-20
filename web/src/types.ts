@@ -84,14 +84,119 @@ export interface CompileResult {
   error: string | null;
 }
 
+export type ProjectVisibility = 'private' | 'unlisted' | 'public';
+
 export interface SharedProjectMeta {
   slug: string;
   title: string;
   board: string;
   views: number;
+  visibility?: ProjectVisibility;
+  isOwner?: boolean;
+  canEdit?: boolean;
+  ownerKind?: 'account' | 'guest-device';
+  ownerName?: string | null;
   createdAt: string;
   updatedAt: string;
   project: KanvasProject;
+}
+
+export interface ProjectSummary {
+  slug: string;
+  title: string;
+  board: string;
+  visibility: ProjectVisibility;
+  views: number;
+  ownerKind: 'account' | 'guest-device';
+  updatedAt: string;
+}
+
+export interface MyProjectsResponse {
+  isolationMode: string;
+  accountProjects: ProjectSummary[];
+  guestProjects: ProjectSummary[];
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  provider: string;
+  role: 'user' | 'superadmin';
+}
+
+export interface AuthMeResponse {
+  user: AuthUser | null;
+  hasGuestSession: boolean;
+  guestProjectCount: number;
+  oauthProviders: {
+    google: boolean;
+    github: boolean;
+  };
+  flags: {
+    compilerEnabled: boolean;
+    publicShareEnabled: boolean;
+    guestProjectsEnabled: boolean;
+  };
+  announcementBanner: string;
+  isolationMode: string;
+}
+
+export interface AdminOverview {
+  totalUsers: number;
+  activeSessions: number;
+  totalProjects: number;
+  privateProjects: number;
+  unlistedProjects: number;
+  publicProjects: number;
+  guestProjects: number;
+  totalViews: number;
+  totalAuditLogs: number;
+  oauthGoogleReady: boolean;
+  oauthGithubReady: boolean;
+  masterKeyConfigured: boolean;
+}
+
+export interface AdminUserItem {
+  id: string;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  provider: string;
+  role: 'user' | 'superadmin';
+  disabled: boolean;
+  projectCount: number;
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+export interface AdminSettingItem {
+  key: string;
+  label: string;
+  category: string;
+  isSecret: boolean;
+  value: string | null;
+  hasValue: boolean;
+  masked: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+export interface AdminSettingsResponse {
+  masterKeyConfigured: boolean;
+  items: AdminSettingItem[];
+}
+
+export interface AuditLogItem {
+  id: number;
+  actorId: string | null;
+  actorEmail: string | null;
+  action: string;
+  target: string | null;
+  detail: string | null;
+  ip: string | null;
+  createdAt: string;
 }
 
 export interface LedSimState {
