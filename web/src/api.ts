@@ -42,7 +42,22 @@ export async function compileSketch(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ board, sketch }),
   });
-  return (await res.json()) as CompileResult;
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as CompileResult;
+  } catch {
+    return {
+      ok: false,
+      board,
+      hex: null,
+      hexBase64: null,
+      binBase64: null,
+      stdout: '',
+      stderr: '',
+      durationMs: 0,
+      error: `Server compiler mengembalikan respons tidak valid (HTTP ${res.status}). Silakan coba lagi.`,
+    };
+  }
 }
 
 export async function fetchAuthMe(): Promise<AuthMeResponse> {

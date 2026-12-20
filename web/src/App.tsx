@@ -19,6 +19,7 @@ import { componentBoxSize, ComponentThumb } from './components/ComponentArt';
 import { CodeEditor } from './components/CodeEditor';
 import { CompilerOutput } from './components/CompilerOutput';
 import { DebugPanel } from './components/DebugPanel';
+import { insertIncludeInSketch, LibrariesPanel } from './components/LibrariesPanel';
 import { SerialMonitor } from './components/SerialMonitor';
 import { SignalsPanel } from './components/SignalsPanel';
 import initWasm, { SimEngine } from './wasm/sim_core';
@@ -1123,6 +1124,35 @@ export const App: React.FC = () => {
     }
   }
 
+  function handleJumpToEditorLine(line: number, col = 1) {
+    setEditorFocusLoc({ line, col, seq: Date.now() });
+    if (window.innerWidth < 640) {
+      setMobileTab('code');
+    }
+  }
+
+  function handleInsertLibrary(lib: CatalogLibrary) {
+    if (readOnly) return;
+    const res = insertIncludeInSketch(project.sketch, lib.headerName);
+    if (!res.inserted) {
+      setToast(`#include <${lib.headerName}> sudah ada di baris ${res.line}`);
+      handleJumpToEditorLine(res.line, 1);
+      return;
+    }
+    setProject((prev) => ({
+      ...prev,
+      sketch: res.sketch,
+      libraries: prev.libraries.includes(lib.cliName)
+        ? prev.libraries
+        : [...prev.libraries, lib.cliName],
+      updatedAt: new Date().toISOString(),
+    }));
+    setToast(`#include <${lib.headerName}> ditambahkan ke baris ${res.line}`);
+    if (window.innerWidth >= 640) {
+      setEditorFocusLoc({ line: res.line, col: 1, seq: Date.now() });
+    }
+  }
+
   async function handleForkShared() {
     const forked: KanvasProject = {
       ...project,
@@ -1560,17 +1590,13 @@ export const App: React.FC = () => {
               onRemoveBreakpoint={handleRemoveBreakpoint}
             />
           ) : (
-            <div className="lib-grid">
-              {libraries.map((lib) => (
-                <div key={lib.cliName} className="lib-item">
-                  <div className="lib-item-head">
-                    <code>#include &lt;{lib.headerName}&gt;</code>
-                    <span className="comp-badge">{lib.isBuiltIn ? 'Offline' : 'Siap'}</span>
-                  </div>
-                  <p className="lib-desc">{lib.description}</p>
-                </div>
-              ))}
-            </div>
+            <LibrariesPanel
+              libraries={libraries}
+              sketch={project.sketch}
+              readOnly={readOnly}
+              onInsertInclude={handleInsertLibrary}
+              onJumpToLine={handleJumpToEditorLine}
+            />
           )}
         </div>
       </div>

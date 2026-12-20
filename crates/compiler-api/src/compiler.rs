@@ -21,7 +21,7 @@ pub const ALLOWED_BOARDS: &[&str] = &[
     "arduino:avr:mega",
 ];
 pub const MAX_SKETCH_BYTES: usize = 65_536;
-const COMPILE_TIMEOUT: Duration = Duration::from_secs(20);
+const COMPILE_TIMEOUT: Duration = Duration::from_secs(45);
 const QUEUE_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
@@ -300,7 +300,7 @@ pub async fn compile_handler(
             return err_response(
                 StatusCode::GATEWAY_TIMEOUT,
                 board,
-                "Kompilasi melebihi batas waktu 20 detik.",
+                "Kompilasi melebihi batas waktu 45 detik.",
                 String::new(),
                 String::new(),
                 start.elapsed().as_millis(),

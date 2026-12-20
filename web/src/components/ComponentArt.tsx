@@ -182,7 +182,14 @@ export const ComponentNode: React.FC<Props> = ({
       )}
 
       <g onPointerDown={onBodyPointerDown} style={{ cursor: 'grab' }}>
-        {renderBodyArtwork(spec, w, h, ledColor, false)}
+        {renderBodyArtwork(
+          spec,
+          w,
+          h,
+          ledColor,
+          false,
+          spec.id === 'BARRIER_GATE' && typeof simState?.servoAngles?.[placed.uid] === 'number',
+        )}
         {renderInteractiveAndSimOverlay(spec, placed, w, h, ledColor, simState ?? null, Boolean(readOnly), onInteractProp)}
       </g>
 
@@ -466,6 +473,31 @@ function renderInteractiveAndSimOverlay(
     );
   }
 
+  if (id === 'BARRIER_GATE') {
+    const deg = simState?.servoAngles?.[placed.uid];
+    if (typeof deg !== 'number') return null;
+    const clamped = Math.max(0, Math.min(90, deg));
+    const pivotX = w * 0.19;
+    const pivotY = h * 0.48 + 7;
+    const ledV = simState?.pinVoltages?.[`${placed.uid}:led`] ?? 0;
+    const gateOpen = clamped >= 45 || ledV >= 2.0;
+    return (
+      <g pointerEvents="none">
+        <circle cx={w * 0.19} cy={h * 0.44} r={7} fill={gateOpen ? '#22c55e' : '#ef4444'} />
+        <g transform={`rotate(${-clamped}, ${pivotX}, ${pivotY})`}>
+          <rect x={w * 0.18} y={h * 0.48} width={w * 0.76} height={14} rx={4} fill="#f8fafc" stroke="#94a3b8" strokeWidth={1.5} />
+          {[0.28, 0.44, 0.6, 0.76].map((rx, i) => (
+            <rect key={i} x={w * rx} y={h * 0.48} width={w * 0.08} height={14} fill="#ef4444" />
+          ))}
+        </g>
+        <circle cx={pivotX} cy={pivotY} r={6} fill="#334155" stroke="#94a3b8" strokeWidth={1.2} />
+        <text x={w * 0.19} y={h * 0.82} textAnchor="middle" fontSize={10} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill="#1e293b">
+          {Math.round(clamped)}°
+        </text>
+      </g>
+    );
+  }
+
   if (id === 'TRAFFIC_LIGHT') {
     const tl = simState?.trafficLights?.[placed.uid];
     if (!tl) return null;
@@ -632,6 +664,7 @@ function renderBodyArtwork(
   h: number,
   ledColor: string,
   thumb: boolean,
+  hideDynamicArm = false,
 ): React.ReactNode {
   const id = spec.id;
 
@@ -1343,12 +1376,16 @@ function renderBodyArtwork(
     return (
       <>
         <rect x={w * 0.08} y={h * 0.36} width={w * 0.22} height={h * 0.56} rx={6} fill="#eab308" stroke="#ca8a04" strokeWidth={2} />
-        <circle cx={w * 0.19} cy={h * 0.44} r={7} fill="#ef4444" />
-        {/* Red-white barrier arm */}
-        <rect x={w * 0.18} y={h * 0.48} width={w * 0.76} height={14} rx={4} fill="#f8fafc" stroke="#94a3b8" strokeWidth={1.5} />
-        {[0.28, 0.44, 0.6, 0.76].map((rx, i) => (
-          <rect key={i} x={w * rx} y={h * 0.48} width={w * 0.08} height={14} fill="#ef4444" />
-        ))}
+        {!hideDynamicArm && (
+          <>
+            <circle cx={w * 0.19} cy={h * 0.44} r={7} fill="#ef4444" />
+            {/* Red-white barrier arm */}
+            <rect x={w * 0.18} y={h * 0.48} width={w * 0.76} height={14} rx={4} fill="#f8fafc" stroke="#94a3b8" strokeWidth={1.5} />
+            {[0.28, 0.44, 0.6, 0.76].map((rx, i) => (
+              <rect key={i} x={w * rx} y={h * 0.48} width={w * 0.08} height={14} fill="#ef4444" />
+            ))}
+          </>
+        )}
       </>
     );
   }

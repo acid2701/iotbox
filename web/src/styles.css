@@ -1254,6 +1254,71 @@ a:focus-visible,
   color: var(--ink-subtle);
 }
 
+.lib-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lib-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lib-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.lib-search-icon {
+  position: absolute;
+  left: 9px;
+  color: var(--ink-subtle);
+  pointer-events: none;
+}
+
+.lib-search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px 0 28px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-1);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.lib-search-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.lib-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lib-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ink-subtle);
+  line-height: 1.45;
+}
+
+.lib-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-1);
+}
+
 .lib-grid {
   display: flex;
   flex-direction: column;
@@ -1261,24 +1326,68 @@ a:focus-visible,
 }
 
 .lib-item {
-  padding: 8px 10px;
+  padding: 9px 10px;
   border-radius: 6px;
   background: var(--surface-1);
   border: 1px solid var(--hairline);
+  transition: border-color 0.12s ease;
+}
+
+.lib-item.is-included {
+  border-color: var(--accent);
 }
 
 .lib-item-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 12.5px;
 }
 
+.lib-header {
+  word-break: break-word;
+  color: var(--ink);
+}
+
+.comp-badge.is-sim-badge {
+  background: var(--status-run-bg);
+  color: var(--status-run);
+  border-color: var(--status-run-bg);
+}
+
+.comp-badge.is-compile-badge {
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  border-color: var(--hairline);
+}
+
 .lib-desc {
-  margin: 4px 0 0;
+  margin: 5px 0 8px;
   font-size: 12px;
   color: var(--ink-subtle);
+  line-height: 1.4;
+}
+
+.lib-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 639px) {
+  .lib-search-input {
+    height: 44px;
+    font-size: 14px;
+  }
+
+  .lib-filter-row .mini-btn,
+  .lib-actions .mini-btn,
+  .lib-empty .mini-btn {
+    min-height: 44px;
+    padding: 0 12px;
+  }
 }
 
 /* Serial Monitor */
