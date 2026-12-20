@@ -10,11 +10,14 @@ import { CircuitCanvas, WIRE_COLORS } from './components/CircuitCanvas';
 import { componentBoxSize, ComponentThumb } from './components/ComponentArt';
 import { CodeEditor } from './components/CodeEditor';
 import { CompilerOutput } from './components/CompilerOutput';
+import { DebugPanel } from './components/DebugPanel';
 import { SerialMonitor } from './components/SerialMonitor';
+import { SignalsPanel } from './components/SignalsPanel';
 import initWasm, { SimEngine } from './wasm/sim_core';
 import {
   BookLibraryIcon,
   BrandCircuitIcon,
+  BugIcon,
   CanvasBoardIcon,
   CloseIcon,
   CodeBracketsIcon,
@@ -33,6 +36,7 @@ import {
   TerminalIcon,
   VolumeOffIcon,
   VolumeOnIcon,
+  WaveformIcon,
 } from './components/Icons';
 import { ComponentDetailModal, KeysModal, ProjectsModal, ShareModal } from './components/Modals';
 import { EXAMPLE_TEMPLATES } from './examples';
@@ -54,9 +58,13 @@ import {
   CatalogLibrary,
   CompileResult,
   ComponentCategory,
+  DebugState,
   KanvasProject,
+  LogicEvent,
+  LogicTraceBatch,
   MobileTab,
   PlacedComponent,
+  ProtoEvent,
   SimSnapshot,
   ThemeMode,
   Wire,
@@ -139,7 +147,7 @@ export const App: React.FC = () => {
   const [compiling, setCompiling] = useState(false);
   const [compileResult, setCompileResult] = useState<CompileResult | null>(null);
   const [compiledKey, setCompiledKey] = useState<string | null>(null);
-  const [outputTab, setOutputTab] = useState<'compiler' | 'serial' | 'libraries'>('compiler');
+  const [outputTab, setOutputTab] = useState<'compiler' | 'serial' | 'signals' | 'debug' | 'libraries'>('compiler');
   const [editorFocusLoc, setEditorFocusLoc] = useState<{ line: number; col?: number; seq: number } | null>(null);
   const [circuitHistory, setCircuitHistory] = useState<{
     past: CircuitSnapshot[];
@@ -147,11 +155,20 @@ export const App: React.FC = () => {
   }>({ past: [], future: [] });
 
   const [simRunning, setSimRunning] = useState(false);
+  const [simPaused, setSimPaused] = useState(false);
   const [simStarting, setSimStarting] = useState(false);
   const [simState, setSimState] = useState<SimSnapshot | null>(null);
   const [simSpeed, setSimSpeed] = useState<number>(1);
   const [soundMuted, setSoundMuted] = useState<boolean>(false);
   const [serialOutput, setSerialOutput] = useState('');
+  const [debugState, setDebugState] = useState<DebugState | null>(null);
+  const [prevRegs, setPrevRegs] = useState<number[] | null>(null);
+  const [breakpoints, setBreakpoints] = useState<number[]>([]);
+  const [logicEvents, setLogicEvents] = useState<LogicEvent[]>([]);
+  const [protoEvents, setProtoEvents] = useState<ProtoEvent[]>([]);
+  const [logicMask, setLogicMask] = useState<number>(0);
+  const [logicCycles, setLogicCycles] = useState<number>(0);
+  const [traceFrozen, setTraceFrozen] = useState<boolean>(false);
 
   // Responsive panel states
   const [mobileTab, setMobileTab] = useState<MobileTab>('canvas');
@@ -178,6 +195,17 @@ export const App: React.FC = () => {
   const rafRef = useRef<number | null>(null);
   const simSpeedRef = useRef<number>(1);
   simSpeedRef.current = simSpeed;
+  const simPausedRef = useRef<boolean>(false);
+  simPausedRef.current = simPaused;
+  const traceFrozenRef = useRef<boolean>(false);
+  traceFrozenRef.current = traceFrozen;
+  const breakpointsRef = useRef<number[]>([]);
+  breakpointsRef.current = breakpoints;
+  const logicEventsRef = useRef<LogicEvent[]>([]);
+  const protoEventsRef = useRef<ProtoEvent[]>([]);
+  const logicMaskRef = useRef<number>(0);
+  const logicCyclesRef = useRef<number>(0);
+  const lastDebugRegsRef = useRef<number[] | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const oscRef = useRef<OscillatorNode | null>(null);
   const gainRef = useRef<GainNode | null>(null);
@@ -514,7 +542,11 @@ export const App: React.FC = () => {
       engineRef.current = null;
     }
     setSimRunning(false);
+    setSimPaused(false);
     setSimState(null);
+    setDebugState(null);
+    setPrevRegs(null);
+    lastDebugRegsRef.current = null;
   }
 
   // Bersihkan WASM & animation frame saat komponen unmount
@@ -630,12 +662,110 @@ export const App: React.FC = () => {
     }
   }
 
-  async function handleToggleRun() {
-    if (simRunning) {
-      stopSimulation();
-      return;
+  function drainTraceFromEngine(engine: SimEngine, forceCommit = false) {
+    try {
+      const raw = engine.take_logic_trace() as string;
+      const batch = JSON.parse(raw) as LogicTraceBatch;
+      if (!traceFrozenRef.current || forceCommit) {
+        if (batch.events.length > 0) {
+          const next = logicEventsRef.current.concat(batch.events);
+          logicEventsRef.current = next.length > 3000 ? next.slice(-3000) : next;
+        }
+        if (batch.proto.length > 0) {
+          const nextP = protoEventsRef.current.concat(batch.proto);
+          protoEventsRef.current = nextP.length > 200 ? nextP.slice(-200) : nextP;
+        }
+        logicMaskRef.current = batch.currentMask;
+        logicCyclesRef.current = batch.cycles;
+        if (forceCommit) {
+          setLogicEvents(logicEventsRef.current);
+          setProtoEvents(protoEventsRef.current);
+          setLogicMask(logicMaskRef.current);
+          setLogicCycles(logicCyclesRef.current);
+        }
+      }
+    } catch {
+      // Abaikan
     }
+  }
 
+  function refreshDebugFromEngine(engine: SimEngine) {
+    try {
+      const raw = engine.get_debug_state() as string;
+      const dbg = JSON.parse(raw) as DebugState;
+      setPrevRegs(lastDebugRegsRef.current);
+      lastDebugRegsRef.current = dbg.regs;
+      setDebugState(dbg);
+    } catch {
+      // Abaikan
+    }
+  }
+
+  function scheduleSimLoop() {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    let lastTime = performance.now();
+    let lastUiCommit = 0;
+    let lastTraceCommit = 0;
+
+    const tick = (now: number) => {
+      const activeEngine = engineRef.current;
+      if (!activeEngine || simPausedRef.current) {
+        rafRef.current = null;
+        return;
+      }
+      const dt = Math.min(40, Math.max(4, now - lastTime));
+      lastTime = now;
+
+      try {
+        const speed = simSpeedRef.current;
+        const stepMs = Math.min(50, Math.max(0.5, dt * speed));
+        const raw = activeEngine.step_ms(stepMs) as string;
+        const snap = JSON.parse(raw) as SimSnapshot;
+        if (snap.serialOut) {
+          setSerialOutput((prev) => {
+            const combined = prev + snap.serialOut;
+            return combined.length > 32_000 ? combined.slice(-32_000) : combined;
+          });
+        }
+        drainTraceFromEngine(activeEngine, false);
+
+        if (snap.hitBreakpoint != null) {
+          setSimPaused(true);
+          simPausedRef.current = true;
+          setSimState(snap);
+          refreshDebugFromEngine(activeEngine);
+          drainTraceFromEngine(activeEngine, true);
+          setOutputTab('debug');
+          setToast(`Breakpoint tercapai di 0x${snap.hitBreakpoint.toString(16).toUpperCase().padStart(4, '0')}`);
+          rafRef.current = null;
+          return;
+        }
+
+        if (now - lastUiCommit >= 30 || snap.warnings.length > 0) {
+          lastUiCommit = now;
+          setSimState(snap);
+        }
+        if (now - lastTraceCommit >= 110) {
+          lastTraceCommit = now;
+          if (!traceFrozenRef.current) {
+            setLogicEvents([...logicEventsRef.current]);
+            setProtoEvents([...protoEventsRef.current]);
+            setLogicMask(logicMaskRef.current);
+            setLogicCycles(logicCyclesRef.current);
+          }
+          refreshDebugFromEngine(activeEngine);
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      } catch (err) {
+        stopSimulation();
+        setToast(err instanceof Error ? err.message : 'Simulasi dihentikan karena galat.');
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+  }
+
+  async function startSimulation(startPaused: boolean) {
     setSimStarting(true);
     try {
       const currentKey = `${project.board}::${project.sketch}`;
@@ -659,46 +789,39 @@ export const App: React.FC = () => {
         wires: project.circuit.wires,
       });
       const engine = new SimEngine(project.board, hexToRun, circuitJson);
+      if (breakpointsRef.current.length > 0) {
+        engine.set_breakpoints(JSON.stringify(breakpointsRef.current));
+      }
       engineRef.current = engine;
+      logicEventsRef.current = [];
+      protoEventsRef.current = [];
+      logicMaskRef.current = 0;
+      logicCyclesRef.current = 0;
+      setLogicEvents([]);
+      setProtoEvents([]);
+      setLogicMask(0);
+      setLogicCycles(0);
+      setTraceFrozen(false);
       setSerialOutput('');
       setSimRunning(true);
-      setOutputTab('serial');
-      if (window.innerWidth < 640) {
-        setMobileTab('canvas');
-      }
+      setSimPaused(startPaused);
+      simPausedRef.current = startPaused;
+      setOutputTab(startPaused ? 'debug' : 'serial');
+      refreshDebugFromEngine(engine);
 
-      let lastTime = performance.now();
-      let lastUiCommit = 0;
-
-      const tick = (now: number) => {
-        const activeEngine = engineRef.current;
-        if (!activeEngine) return;
-        const dt = Math.min(40, Math.max(4, now - lastTime));
-        lastTime = now;
-
-        try {
-          const speed = simSpeedRef.current;
-          const stepMs = Math.min(50, Math.max(0.5, dt * speed));
-          const raw = activeEngine.step_ms(stepMs) as string;
-          const snap = JSON.parse(raw) as SimSnapshot;
-          if (snap.serialOut) {
-            setSerialOutput((prev) => {
-              const combined = prev + snap.serialOut;
-              return combined.length > 32_000 ? combined.slice(-32_000) : combined;
-            });
-          }
-          if (now - lastUiCommit >= 30 || snap.warnings.length > 0) {
-            lastUiCommit = now;
-            setSimState(snap);
-          }
-          rafRef.current = requestAnimationFrame(tick);
-        } catch (err) {
-          stopSimulation();
-          setToast(err instanceof Error ? err.message : 'Simulasi dihentikan karena galat.');
+      if (startPaused) {
+        drainTraceFromEngine(engine, true);
+        if (window.innerWidth < 640) {
+          setMobileTab('output');
+        } else if (window.innerWidth < 1024) {
+          setTabletCodeOpen(true);
         }
-      };
-
-      rafRef.current = requestAnimationFrame(tick);
+      } else {
+        if (window.innerWidth < 640) {
+          setMobileTab('canvas');
+        }
+        scheduleSimLoop();
+      }
     } catch (err) {
       stopSimulation();
       setToast(err instanceof Error ? err.message : 'Gagal memulai mesin simulasi WASM.');
@@ -707,10 +830,113 @@ export const App: React.FC = () => {
     }
   }
 
+  async function handleToggleRun() {
+    if (simRunning) {
+      stopSimulation();
+      return;
+    }
+    await startSimulation(false);
+  }
+
+  async function handleDebugButton() {
+    if (!simRunning) {
+      await startSimulation(true);
+      return;
+    }
+    setSimPaused(true);
+    simPausedRef.current = true;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (engineRef.current) {
+      refreshDebugFromEngine(engineRef.current);
+      drainTraceFromEngine(engineRef.current, true);
+    }
+    setOutputTab('debug');
+    if (window.innerWidth < 640) {
+      setMobileTab('output');
+    } else if (window.innerWidth < 1024) {
+      setTabletCodeOpen(true);
+    }
+  }
+
+  function handleTogglePause() {
+    const engine = engineRef.current;
+    if (!simRunning || !engine) return;
+    if (simPaused) {
+      setSimPaused(false);
+      simPausedRef.current = false;
+      scheduleSimLoop();
+    } else {
+      setSimPaused(true);
+      simPausedRef.current = true;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      refreshDebugFromEngine(engine);
+      drainTraceFromEngine(engine, true);
+    }
+  }
+
+  function handleStepInstruction() {
+    const engine = engineRef.current;
+    if (!simRunning || !engine) return;
+    try {
+      const raw = engine.step_instruction() as string;
+      const snap = JSON.parse(raw) as SimSnapshot;
+      if (snap.serialOut) {
+        setSerialOutput((prev) => {
+          const combined = prev + snap.serialOut;
+          return combined.length > 32_000 ? combined.slice(-32_000) : combined;
+        });
+      }
+      setSimState(snap);
+      refreshDebugFromEngine(engine);
+      drainTraceFromEngine(engine, true);
+    } catch (err) {
+      stopSimulation();
+      setToast(err instanceof Error ? err.message : 'Gagal menjalankan langkah instruksi.');
+    }
+  }
+
+  function handleAddBreakpoint(byteAddr: number) {
+    setBreakpoints((prev) => {
+      if (prev.includes(byteAddr)) return prev;
+      const next = [...prev, byteAddr].sort((a, b) => a - b);
+      engineRef.current?.set_breakpoints(JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function handleRemoveBreakpoint(byteAddr: number) {
+    setBreakpoints((prev) => {
+      const next = prev.filter((a) => a !== byteAddr);
+      engineRef.current?.set_breakpoints(JSON.stringify(next));
+      return next;
+    });
+  }
+
   function handleResetSim() {
-    if (!engineRef.current) return;
-    engineRef.current.reset();
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.reset();
+    if (breakpointsRef.current.length > 0) {
+      engine.set_breakpoints(JSON.stringify(breakpointsRef.current));
+    }
+    logicEventsRef.current = [];
+    protoEventsRef.current = [];
+    logicMaskRef.current = 0;
+    logicCyclesRef.current = 0;
+    lastDebugRegsRef.current = null;
+    setLogicEvents([]);
+    setProtoEvents([]);
+    setLogicMask(0);
+    setLogicCycles(0);
     setSerialOutput('');
+    setPrevRegs(null);
+    refreshDebugFromEngine(engine);
     setToast('MCU direset ke t = 0.00 s');
   }
 
@@ -973,8 +1199,31 @@ export const App: React.FC = () => {
               className={`cat-tab icon-inline ${outputTab === 'serial' ? 'is-active' : ''}`}
               onClick={() => setOutputTab('serial')}
             >
-              <span className={`sim-dot ${simRunning ? 'is-running' : ''}`} aria-hidden="true" />
+              <span className={`sim-dot ${simRunning && !simPaused ? 'is-running' : ''}`} aria-hidden="true" />
               <span>Serial</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={outputTab === 'signals'}
+              className={`cat-tab icon-inline ${outputTab === 'signals' ? 'is-active' : ''}`}
+              onClick={() => setOutputTab('signals')}
+            >
+              <WaveformIcon size={14} />
+              <span>Signals</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={outputTab === 'debug'}
+              className={`cat-tab icon-inline ${outputTab === 'debug' ? 'is-active' : ''}`}
+              onClick={() => {
+                setOutputTab('debug');
+                if (engineRef.current) refreshDebugFromEngine(engineRef.current);
+              }}
+            >
+              <BugIcon size={14} />
+              <span>Debug</span>
             </button>
             <button
               type="button"
@@ -984,7 +1233,7 @@ export const App: React.FC = () => {
               onClick={() => setOutputTab('libraries')}
             >
               <BookLibraryIcon size={14} />
-              <span>Library ({libraries.length})</span>
+              <span>Lib ({libraries.length})</span>
             </button>
           </div>
         </div>
@@ -1012,6 +1261,37 @@ export const App: React.FC = () => {
               baudRate={simState?.baudRate ?? 9600}
               onClear={() => setSerialOutput('')}
               onSend={(text) => engineRef.current?.push_serial_rx(text)}
+            />
+          ) : outputTab === 'signals' ? (
+            <SignalsPanel
+              events={logicEvents}
+              proto={protoEvents}
+              currentMask={logicMask}
+              cycles={logicCycles}
+              running={simRunning}
+              frozen={traceFrozen}
+              onToggleFreeze={() => setTraceFrozen((f) => !f)}
+              onClear={() => {
+                logicEventsRef.current = [];
+                protoEventsRef.current = [];
+                setLogicEvents([]);
+                setProtoEvents([]);
+              }}
+            />
+          ) : outputTab === 'debug' ? (
+            <DebugPanel
+              running={simRunning}
+              paused={simPaused}
+              debugState={debugState}
+              prevRegs={prevRegs}
+              pinVoltages={simState?.pinVoltages ?? {}}
+              breakpoints={breakpoints}
+              onStartDebug={() => void startSimulation(true)}
+              onTogglePause={handleTogglePause}
+              onStep={handleStepInstruction}
+              onReset={handleResetSim}
+              onAddBreakpoint={handleAddBreakpoint}
+              onRemoveBreakpoint={handleRemoveBreakpoint}
             />
           ) : (
             <div className="lib-grid">
@@ -1128,6 +1408,17 @@ export const App: React.FC = () => {
           >
             <CompileBoltIcon size={15} />
             <span className="hide-on-xs">{compiling ? 'Mengompilasi...' : 'Compile'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={compiling || simStarting}
+            onClick={() => void handleDebugButton()}
+            title="Mode Debug: Pause, Step instruksi, Breakpoint, & inspektor register AVR"
+          >
+            <BugIcon size={15} />
+            <span className="hide-on-xs">Debug</span>
           </button>
 
           <button

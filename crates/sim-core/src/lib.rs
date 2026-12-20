@@ -1,9 +1,11 @@
 pub mod avr;
+pub mod debug;
 pub mod hex;
 pub mod peripherals;
 pub mod spice;
 
 use avr::AvrMcu;
+use debug::DebugState;
 use hex::parse_intel_hex;
 use peripherals::{servo_pulse_us_to_angle, Lcd1602Decoder, LcdOutput, OledOutput, Ssd1306Decoder};
 use serde::Serialize;
@@ -12,7 +14,7 @@ use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 
 pub fn core_version() -> &'static str {
-    "0.3.0-phase4"
+    "0.4.0-phase4.5"
 }
 
 #[derive(Serialize)]
@@ -34,6 +36,7 @@ pub struct SimSnapshot {
     pub lcd_displays: HashMap<String, LcdOutput>,
     pub oled_displays: HashMap<String, OledOutput>,
     pub warnings: Vec<String>,
+    pub hit_breakpoint: Option<u32>,
 }
 
 #[wasm_bindgen]
@@ -80,6 +83,33 @@ impl SimEngine {
             .map_err(|e| JsValue::from_str(&format!("Gagal serialisasi snapshot: {e}")))?;
         Ok(JsValue::from_str(&json))
     }
+
+    pub fn step_instruction(&mut self) -> Result<JsValue, JsValue> {
+        let snap = self.step_instruction_inner();
+        let json = serde_json::to_string(&snap)
+            .map_err(|e| JsValue::from_str(&format!("Gagal serialisasi snapshot: {e}")))?;
+        Ok(JsValue::from_str(&json))
+    }
+
+    pub fn set_breakpoints(&mut self, addrs_json: &str) {
+        if let Ok(addrs) = serde_json::from_str::<Vec<u32>>(addrs_json) {
+            self.mcu.set_breakpoints_bytes(&addrs);
+        }
+    }
+
+    pub fn get_debug_state(&self) -> Result<JsValue, JsValue> {
+        let dbg: DebugState = self.mcu.debug_state();
+        let json = serde_json::to_string(&dbg)
+            .map_err(|e| JsValue::from_str(&format!("Gagal serialisasi debug state: {e}")))?;
+        Ok(JsValue::from_str(&json))
+    }
+
+    pub fn take_logic_trace(&mut self) -> Result<JsValue, JsValue> {
+        let trace = self.mcu.take_logic_trace();
+        let json = serde_json::to_string(&trace)
+            .map_err(|e| JsValue::from_str(&format!("Gagal serialisasi trace: {e}")))?;
+        Ok(JsValue::from_str(&json))
+    }
 }
 
 impl SimEngine {
@@ -108,6 +138,16 @@ impl SimEngine {
         // Selesaikan netlist sebelum langkah CPU agar tegangan tombol/sensor terbaca
         self.netlist.solve(&mut self.mcu);
         self.mcu.step_cycles(target_cycles);
+        self.finish_step_snapshot()
+    }
+
+    pub fn step_instruction_inner(&mut self) -> SimSnapshot {
+        self.netlist.solve(&mut self.mcu);
+        self.mcu.step_one_instruction();
+        self.finish_step_snapshot()
+    }
+
+    fn finish_step_snapshot(&mut self) -> SimSnapshot {
         // Selesaikan netlist setelah langkah CPU untuk menangkap perubahan pin output
         let solved = self.netlist.solve(&mut self.mcu);
 
@@ -168,6 +208,7 @@ impl SimEngine {
             lcd_displays,
             oled_displays,
             warnings: solved.warnings,
+            hit_breakpoint: self.mcu.hit_breakpoint,
         }
     }
 }
@@ -266,5 +307,36 @@ mod tests {
         let snap = engine.step_ms_inner(1.0);
         let v_a0 = snap.pin_voltages.get("uno-1:H3_5").copied().unwrap_or(0.0);
         assert!((v_a0 - 2.5).abs() < 0.15, "v_a0 was {v_a0}");
+    }
+
+    #[test]
+    fn debug_step_breakpoint_and_logic_trace_work() {
+        // SBI DDRB(0x04),5 -> 0x0000
+        // SBI PORTB(0x05),5 -> 0x0002
+        // LDI r16, 0x55 -> 0x0004
+        // STS 0x00C6(UDR0), r16 -> 0x0006
+        // loop: RJMP -1 -> 0x000A
+        let hex = to_intel_hex(&[0x9A25, 0x9A2D, 0xE505, 0x9300, 0x00C6, 0xCFFF]);
+        let circuit = r#"{"components":[{"uid":"uno-1","typeId":"UNO","props":{}}],"wires":[]}"#;
+        let mut engine = SimEngine::new_inner("arduino:avr:uno", &hex, circuit).unwrap();
+
+        // Step 1 instruksi (SBI DDRB, 5)
+        engine.step_instruction_inner();
+        let d1 = engine.mcu.debug_state();
+        assert_eq!(d1.pc_bytes, 0x0002);
+        assert_eq!(d1.mnemonic, "SBI 0x05, 5");
+
+        // Pasang breakpoint di 0x0006 (sebelum STS UDR0) lalu run
+        engine.mcu.set_breakpoints_bytes(&[0x0006]);
+        let snap = engine.step_ms_inner(1.0);
+        assert_eq!(snap.hit_breakpoint, Some(0x0006));
+        assert_eq!(engine.mcu.debug_state().regs[16], 0x55);
+
+        // Step melewati breakpoint untuk kirim UART 'U'
+        engine.step_instruction_inner();
+        let trace = engine.mcu.take_logic_trace();
+        assert!(!trace.events.is_empty(), "harus ada event perubahan pin");
+        assert!(trace.current_mask & (1 << 13) != 0, "D13 harus HIGH");
+        assert!(trace.proto.iter().any(|p| p.bus == "UART" && p.summary.contains("'U'")));
     }
 }

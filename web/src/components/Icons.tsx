@@ -268,3 +268,32 @@ export const VoltagePulseIcon: React.FC<IconProps> = ({ size = 14, className }) 
     <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />
   </svg>
 );
+
+export const PauseIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="6" y="4" width="4" height="16" rx="1" />
+    <rect x="14" y="4" width="4" height="16" rx="1" />
+  </svg>
+);
+
+export const StepIntoIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M12 3v10" />
+    <path d="m8 9 4 4 4-4" />
+    <circle cx="12" cy="18.5" r="2" />
+  </svg>
+);
+
+export const BugIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="7.5" y="7" width="9" height="12" rx="4.5" />
+    <path d="M9.5 7V5.5a2.5 2.5 0 0 1 5 0V7" />
+    <path d="M4 11h3.5M16.5 11H20M4.5 16l3-1M19.5 16l-3-1M4.5 6.5l3 1.5M19.5 6.5l-3 1.5" />
+  </svg>
+);
+
+export const WaveformIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M3 16h4V8h5v8h5V8h4" />
+  </svg>
+);

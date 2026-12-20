@@ -130,4 +130,38 @@ export interface SimSnapshot {
   lcdDisplays?: Record<string, LcdOutput>;
   oledDisplays?: Record<string, OledOutput>;
   warnings: string[];
+  hitBreakpoint?: number | null;
+}
+
+export interface LogicEvent {
+  cyc: number;
+  mask: number;
+}
+
+export interface ProtoEvent {
+  cyc: number;
+  bus: 'I2C' | 'SPI' | 'UART';
+  summary: string;
+}
+
+export interface LogicTraceBatch {
+  events: LogicEvent[];
+  proto: ProtoEvent[];
+  currentMask: number;
+  cycles: number;
+}
+
+export interface DebugState {
+  pcBytes: number;
+  pcWords: number;
+  opcode: number;
+  mnemonic: string;
+  sp: number;
+  sreg: number;
+  regs: number[];
+  cycles: number;
+  simTimeMs: number;
+  halted: boolean;
+  hitBreakpoint: number | null;
+  breakpoints: number[];
 }

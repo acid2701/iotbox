@@ -1,3 +1,4 @@
+use crate::debug::{disasm_avr, DebugState, LogicEvent, LogicTraceBatch, ProtoEvent};
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +77,8 @@ const TCCR0B: usize = 0x45;
 const TCNT0: usize = 0x46;
 const OCR0A: usize = 0x47;
 const OCR0B: usize = 0x48;
+const SPSR: usize = 0x4D;
+const SPDR: usize = 0x4E;
 const RAMPZ: usize = 0x5B;
 const EIND: usize = 0x5C;
 const SPL: usize = 0x5D;
@@ -143,6 +146,13 @@ pub struct AvrMcu {
     pub external_voltages: [f32; 70],
     /// Nilai voltase analog mentah A0..A15 (0.0..5.0)
     pub analog_voltages: [f32; 16],
+    /// Breakpoint dalam word address (PC)
+    pub breakpoints: Vec<usize>,
+    /// Byte address breakpoint yang baru saja terpicu
+    pub hit_breakpoint: Option<u32>,
+    logic_events: Vec<LogicEvent>,
+    last_logic_mask: u32,
+    proto_events: Vec<ProtoEvent>,
 }
 
 impl AvrMcu {
@@ -172,6 +182,11 @@ impl AvrMcu {
             serial_rx: VecDeque::new(),
             external_voltages: [0.0; 70],
             analog_voltages: [0.0; 16],
+            breakpoints: Vec::new(),
+            hit_breakpoint: None,
+            logic_events: Vec::new(),
+            last_logic_mask: 0,
+            proto_events: Vec::new(),
         };
         mcu.reset();
         mcu
@@ -201,6 +216,10 @@ impl AvrMcu {
         self.halted = false;
         self.serial_tx.clear();
         self.serial_rx.clear();
+        self.hit_breakpoint = None;
+        self.logic_events.clear();
+        self.last_logic_mask = 0;
+        self.proto_events.clear();
         let sp_init = (self.kind.ram_end() - 1) as u16;
         self.data[SPL] = (sp_init & 0xFF) as u8;
         self.data[SPH] = (sp_init >> 8) as u8;
@@ -211,6 +230,85 @@ impl AvrMcu {
 
     pub fn take_i2c_transactions(&mut self) -> Vec<(u8, Vec<u8>)> {
         std::mem::take(&mut self.i2c_transactions)
+    }
+
+    pub fn set_breakpoints_bytes(&mut self, addrs: &[u32]) {
+        self.breakpoints = addrs.iter().map(|&a| (a / 2) as usize).collect();
+        self.hit_breakpoint = None;
+    }
+
+    pub fn current_pin_mask(&self) -> u32 {
+        let mut mask = 0u32;
+        for p in 0..20usize {
+            if let Some((port, bit)) = self.map_arduino_pin(p) {
+                let ddr_out = (self.data[port.ddr_addr] >> bit) & 1 == 1;
+                let high = if ddr_out {
+                    (self.data[port.port_addr] >> bit) & 1 == 1
+                } else {
+                    self.external_voltages[p] >= 2.2
+                };
+                if high {
+                    mask |= 1 << p;
+                }
+            }
+        }
+        mask
+    }
+
+    fn record_logic_sample(&mut self) {
+        let mask = self.current_pin_mask();
+        if self.logic_events.is_empty() || mask != self.last_logic_mask {
+            self.last_logic_mask = mask;
+            if self.logic_events.len() < 2048 {
+                self.logic_events.push(LogicEvent {
+                    cyc: self.cycles,
+                    mask,
+                });
+            }
+        }
+    }
+
+    fn record_proto(&mut self, bus: &'static str, summary: String) {
+        if self.proto_events.len() < 128 {
+            self.proto_events.push(ProtoEvent {
+                cyc: self.cycles,
+                bus,
+                summary,
+            });
+        }
+    }
+
+    pub fn take_logic_trace(&mut self) -> LogicTraceBatch {
+        let current_mask = self.current_pin_mask();
+        let events = std::mem::take(&mut self.logic_events);
+        let proto = std::mem::take(&mut self.proto_events);
+        LogicTraceBatch {
+            events,
+            proto,
+            current_mask,
+            cycles: self.cycles,
+        }
+    }
+
+    pub fn debug_state(&self) -> DebugState {
+        let op = self.fetch(self.pc);
+        let next = self.fetch(self.pc + 1);
+        let mut regs = [0u8; 32];
+        regs.copy_from_slice(&self.data[0..32]);
+        DebugState {
+            pc_bytes: (self.pc * 2) as u32,
+            pc_words: self.pc as u32,
+            opcode: op,
+            mnemonic: disasm_avr(op, next, self.pc),
+            sp: self.sp() as u16,
+            sreg: self.data[SREG],
+            regs,
+            cycles: self.cycles,
+            sim_time_ms: self.cycles as f64 / 16_000.0,
+            halted: self.halted,
+            hit_breakpoint: self.hit_breakpoint,
+            breakpoints: self.breakpoints.iter().map(|&w| (w * 2) as u32).collect(),
+        }
     }
 
     fn track_pin_edges(&mut self) {
@@ -246,12 +344,15 @@ impl AvrMcu {
                 self.pin_last_high[p] = high;
             }
         }
+        self.record_logic_sample();
     }
 
     pub fn push_serial_rx(&mut self, bytes: &[u8]) {
         for &b in bytes {
             if self.serial_rx.len() < 512 {
                 self.serial_rx.push_back(b);
+                let ch = if (0x20..=0x7E).contains(&b) { format!(" '{}'", b as char) } else { String::new() };
+                self.record_proto("UART", format!("RX 0x{b:02X}{ch}"));
             }
         }
         if !self.serial_rx.is_empty() {
@@ -398,10 +499,40 @@ impl AvrMcu {
         }
     }
 
+    /// Jalankan tepat 1 instruksi CPU (atau layani 1 interupsi) untuk mode Debug Step.
+    pub fn step_one_instruction(&mut self) -> u32 {
+        self.hit_breakpoint = None;
+        if !self.sei_delay && self.service_interrupts() {
+            self.record_logic_sample();
+            return 4;
+        }
+        self.sei_delay = false;
+        if self.halted {
+            self.advance_peripherals(1);
+            self.cycles += 1;
+            self.record_logic_sample();
+            return 1;
+        }
+        let step_cyc = self.exec_one();
+        self.advance_peripherals(step_cyc);
+        self.cycles += step_cyc as u64;
+        self.record_logic_sample();
+        step_cyc
+    }
+
     /// Jalankan tepat sekitar `target_cycles` siklus CPU (16 MHz = 16.000 siklus/ms)
     pub fn step_cycles(&mut self, target_cycles: u64) {
+        self.hit_breakpoint = None;
         let end_cycles = self.cycles + target_cycles;
+        let has_bp = !self.breakpoints.is_empty();
+        let mut first = true;
         while self.cycles < end_cycles {
+            if has_bp && !first && self.breakpoints.contains(&self.pc) {
+                self.hit_breakpoint = Some((self.pc * 2) as u32);
+                self.record_logic_sample();
+                break;
+            }
+            first = false;
             if !self.sei_delay && self.service_interrupts() {
                 continue;
             }
@@ -422,6 +553,7 @@ impl AvrMcu {
             self.advance_peripherals(step_cyc);
             self.cycles += step_cyc as u64;
         }
+        self.record_logic_sample();
     }
 
     fn advance_peripherals(&mut self, cyc: u32) {
@@ -668,6 +800,7 @@ impl AvrMcu {
         for p in ports {
             if addr == p.pin_addr {
                 self.data[p.port_addr] ^= val;
+                self.track_pin_edges();
                 return;
             }
         }
@@ -687,6 +820,9 @@ impl AvrMcu {
                     if twsto {
                         if !self.twi_tx_buf.is_empty() && self.i2c_transactions.len() < 256 {
                             let buf = std::mem::take(&mut self.twi_tx_buf);
+                            let preview: Vec<String> = buf.iter().take(4).map(|b| format!("0x{b:02X}")).collect();
+                            let more = if buf.len() > 4 { format!(" (+{}B)", buf.len() - 4) } else { String::new() };
+                            self.record_proto("I2C", format!("0x{:02X} W [{}]{}", self.twi_addr, preview.join(" "), more));
                             self.i2c_transactions.push((self.twi_addr, buf));
                         }
                         self.twi_is_read = false;
@@ -696,6 +832,9 @@ impl AvrMcu {
                         // START / repeated START
                         if !self.twi_tx_buf.is_empty() && self.i2c_transactions.len() < 256 {
                             let buf = std::mem::take(&mut self.twi_tx_buf);
+                            let preview: Vec<String> = buf.iter().take(4).map(|b| format!("0x{b:02X}")).collect();
+                            let more = if buf.len() > 4 { format!(" (+{}B)", buf.len() - 4) } else { String::new() };
+                            self.record_proto("I2C", format!("0x{:02X} W [{}]{}", self.twi_addr, preview.join(" "), more));
                             self.i2c_transactions.push((self.twi_addr, buf));
                         }
                         let st = self.data[TWSR] & 0xF8;
@@ -736,10 +875,17 @@ impl AvrMcu {
                 }
                 self.data[UCSR0A] = (self.data[UCSR0A] & 0xFC) | (val & 0x03);
             }
+            SPDR => {
+                self.data[SPDR] = val;
+                self.data[SPSR] |= 0x80; // SPIF selesai instan agar polling SPI tidak macet
+                self.record_proto("SPI", format!("TX 0x{val:02X}"));
+            }
             UDR0 => {
                 if self.serial_tx.len() < 16_384 {
                     self.serial_tx.push(val);
                 }
+                let ch = if (0x20..=0x7E).contains(&val) { format!(" '{}'", val as char) } else { String::new() };
+                self.record_proto("UART", format!("TX 0x{val:02X}{ch}"));
                 self.data[UCSR0A] |= 0x60; // TXC0 | UDRE0
             }
             ADCSRA => {
