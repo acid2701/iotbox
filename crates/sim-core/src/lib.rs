@@ -339,4 +339,23 @@ mod tests {
         assert!(trace.current_mask & (1 << 13) != 0, "D13 harus HIGH");
         assert!(trace.proto.iter().any(|p| p.bus == "UART" && p.summary.contains("'U'")));
     }
+
+    #[test]
+    fn spi_write_synthesizes_sck_and_mosi_waveforms() {
+        // LDI r16, 0xA5 (1010_0101)
+        // OUT SPDR(0x2E), r16 -> 0xBD0E
+        // loop: RJMP -1
+        let hex = to_intel_hex(&[0xEA05, 0xBD0E, 0xCFFF]);
+        let circuit = r#"{"components":[{"uid":"uno-1","typeId":"UNO","props":{}}],"wires":[]}"#;
+        let mut engine = SimEngine::new_inner("arduino:avr:uno", &hex, circuit).unwrap();
+
+        engine.step_instruction_inner();
+        engine.step_instruction_inner();
+        let trace = engine.mcu.take_logic_trace();
+        assert!(trace.proto.iter().any(|p| p.bus == "SPI" && p.summary == "TX 0xA5"));
+        let sck_high = trace.events.iter().filter(|e| (e.mask & (1 << 13)) != 0).count();
+        let mosi_high = trace.events.iter().filter(|e| (e.mask & (1 << 11)) != 0).count();
+        assert!(sck_high >= 8, "SCK (D13) harus berdetak 8x, dapat {sck_high}");
+        assert!(mosi_high >= 4, "MOSI (D11) harus bernilai HIGH untuk bit-1 pada 0xA5, dapat {mosi_high}");
+    }
 }

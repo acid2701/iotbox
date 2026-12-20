@@ -3,14 +3,14 @@ mod projects;
 
 use axum::{
     extract::DefaultBodyLimit,
-    http::{Method, StatusCode},
+    http::{header, HeaderValue, Method, StatusCode},
     routing::{get, post},
     Json, Router,
 };
 use serde::Serialize;
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use compiler::{
     compile_handler, CompilerConfig, RateLimiter, ALLOWED_BOARDS, MAX_SKETCH_BYTES,
@@ -92,10 +92,25 @@ async fn main() {
         projects,
     };
 
+    let allowed_origins: Vec<HeaderValue> = std::env::var("ALLOWED_ORIGINS")
+        .unwrap_or_else(|_| {
+            "https://iot.hellocids.my.id,http://localhost:5173,http://127.0.0.1:5173".to_string()
+        })
+        .split(',')
+        .filter_map(|s| {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                HeaderValue::from_str(trimmed).ok()
+            }
+        })
+        .collect();
+
     let cors = CorsLayer::new()
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::OPTIONS])
-        .allow_headers(Any)
-        .allow_origin(Any);
+        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
+        .allow_origin(AllowOrigin::list(allowed_origins));
 
     let app = Router::new()
         .route("/api/v1/health", get(health_handler))

@@ -15,6 +15,7 @@ import { SerialMonitor } from './components/SerialMonitor';
 import { SignalsPanel } from './components/SignalsPanel';
 import initWasm, { SimEngine } from './wasm/sim_core';
 import {
+  ArchiveZipIcon,
   BookLibraryIcon,
   BrandCircuitIcon,
   BugIcon,
@@ -38,7 +39,28 @@ import {
   VolumeOnIcon,
   WaveformIcon,
 } from './components/Icons';
-import { ComponentDetailModal, KeysModal, ProjectsModal, ShareModal } from './components/Modals';
+import {
+  ComponentDetailModal,
+  ExportModal,
+  KeysModal,
+  ProjectsModal,
+  ShareModal,
+} from './components/Modals';
+import {
+  buildBom,
+  exportCircuitPng,
+  exportCircuitSvg,
+  exportMarkdown,
+  exportPdfReport,
+  exportProjectZip,
+} from './exportUtils';
+import {
+  flashAvrStk500v1,
+  isWebSerialSupported,
+  openPhysicalSerial,
+  parseIntelHex,
+  PhysicalSerialSession,
+} from './webSerial';
 import { EXAMPLE_TEMPLATES } from './examples';
 import {
   createBlankProject,
@@ -177,7 +199,18 @@ export const App: React.FC = () => {
   const [tabletDrawerOpen, setTabletDrawerOpen] = useState(false);
   const [tabletCodeOpen, setTabletCodeOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [customHex, setCustomHex] = useState<{ name: string; hex: string; bytes: number } | null>(null);
+  const [usbConnected, setUsbConnected] = useState(false);
+  const [usbBusy, setUsbBusy] = useState(false);
+  const [usbBaud, setUsbBaud] = useState(9600);
+  const [usbOutput, setUsbOutput] = useState('');
+  const [flashBaud, setFlashBaud] = useState(115200);
+  const [flashing, setFlashing] = useState(false);
+  const [flashProgress, setFlashProgress] = useState(0);
+  const [flashStatus, setFlashStatus] = useState<string | null>(null);
+  const [flashError, setFlashError] = useState<string | null>(null);
   const [detailComp, setDetailComp] = useState<CatalogComponent | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
@@ -206,6 +239,9 @@ export const App: React.FC = () => {
   const logicMaskRef = useRef<number>(0);
   const logicCyclesRef = useRef<number>(0);
   const lastDebugRegsRef = useRef<number[] | null>(null);
+  const usbSessionRef = useRef<PhysicalSerialSession | null>(null);
+  const usbSupported = useMemo(() => isWebSerialSupported(), []);
+  const bomItems = useMemo(() => buildBom(project, catalog), [project, catalog]);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const oscRef = useRef<OscillatorNode | null>(null);
   const gainRef = useRef<GainNode | null>(null);
@@ -775,7 +811,8 @@ export const App: React.FC = () => {
     try {
       const currentKey = `${project.board}::${project.sketch}`;
       let hexToRun =
-        compiledKey === currentKey && compileResult?.ok ? compileResult.hex : null;
+        customHex?.hex ??
+        (compiledKey === currentKey && compileResult?.ok ? compileResult.hex : null);
 
       if (!hexToRun) {
         const res = await handleCompile();
@@ -833,6 +870,113 @@ export const App: React.FC = () => {
     } finally {
       setSimStarting(false);
     }
+  }
+
+  async function handleConnectUsb() {
+    if (usbBusy || usbConnected) return;
+    setUsbBusy(true);
+    try {
+      const session = await openPhysicalSerial(
+        usbBaud,
+        (chunk) => {
+          setUsbOutput((prev) => {
+            const combined = prev + chunk;
+            return combined.length > 32_000 ? combined.slice(-32_000) : combined;
+          });
+        },
+        (reason) => {
+          usbSessionRef.current = null;
+          setUsbConnected(false);
+          if (reason) setToast(reason);
+        },
+      );
+      usbSessionRef.current = session;
+      setUsbConnected(true);
+      setToast(`USB Serial terhubung (${usbBaud} baud)`);
+    } catch (err) {
+      if (err instanceof Error && err.name !== 'NotFoundError') {
+        setToast(err.message);
+      }
+    } finally {
+      setUsbBusy(false);
+    }
+  }
+
+  async function handleDisconnectUsb() {
+    const sess = usbSessionRef.current;
+    usbSessionRef.current = null;
+    setUsbConnected(false);
+    await sess?.close();
+  }
+
+  async function handleSendUsb(text: string) {
+    try {
+      await usbSessionRef.current?.write(text);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Gagal mengirim data ke USB.');
+    }
+  }
+
+  async function handleLoadHexFile(file: File) {
+    try {
+      const text = await file.text();
+      const parsed = parseIntelHex(text);
+      setCustomHex({ name: file.name, hex: text, bytes: parsed.byteCount });
+      setFlashError(null);
+      setFlashStatus(`Firmware ${file.name} dimuat (${parsed.byteCount} byte). Siap dijalankan atau di-flash.`);
+      setToast(`File .hex dimuat: ${file.name} (${parsed.byteCount} B)`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal membaca berkas .hex.';
+      setFlashError(msg);
+      setToast(msg);
+    }
+  }
+
+  async function handleFlashUsb() {
+    setFlashError(null);
+    setFlashStatus(null);
+    setFlashing(true);
+    setFlashProgress(2);
+    try {
+      if (usbConnected) {
+        await handleDisconnectUsb();
+      }
+      const currentKey = `${project.board}::${project.sketch}`;
+      let hexToFlash =
+        customHex?.hex ??
+        (compiledKey === currentKey && compileResult?.ok ? compileResult.hex : null);
+
+      if (!hexToFlash) {
+        setFlashStatus('Mengompilasi sketch sebelum flash USB...');
+        const res = await handleCompile();
+        if (!res?.ok || !res.hex) {
+          throw new Error('Compile gagal: perbaiki kode sebelum melakukan flash USB.');
+        }
+        hexToFlash = res.hex;
+      }
+
+      await flashAvrStk500v1(hexToFlash, project.board, flashBaud, (pct, msg) => {
+        setFlashProgress(pct);
+        setFlashStatus(msg);
+      });
+      setToast('Flash USB selesai.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Flash USB gagal.';
+      setFlashError(msg);
+      setFlashStatus(null);
+    } finally {
+      setFlashing(false);
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      void usbSessionRef.current?.close();
+    };
+  }, []);
+
+  function getActiveCircuitSvg(): SVGSVGElement | null {
+    return document.querySelector('.circuit-svg') as SVGSVGElement | null;
   }
 
   async function handleToggleRun() {
@@ -1266,6 +1410,17 @@ export const App: React.FC = () => {
               baudRate={simState?.baudRate ?? 9600}
               onClear={() => setSerialOutput('')}
               onSend={(text) => engineRef.current?.push_serial_rx(text)}
+              usbSupported={usbSupported}
+              usbConnected={usbConnected}
+              usbBusy={usbBusy}
+              usbBaud={usbBaud}
+              usbOutput={usbOutput}
+              onChangeUsbBaud={setUsbBaud}
+              onConnectUsb={() => void handleConnectUsb()}
+              onDisconnectUsb={() => void handleDisconnectUsb()}
+              onClearUsb={() => setUsbOutput('')}
+              onSendUsb={(text) => void handleSendUsb(text)}
+              onOpenFlashModal={() => setExportOpen(true)}
             />
           ) : outputTab === 'signals' ? (
             <SignalsPanel
@@ -1404,6 +1559,15 @@ export const App: React.FC = () => {
               <span>Bagikan</span>
             </button>
           )}
+          <button
+            type="button"
+            className="btn-secondary hide-on-xs"
+            onClick={() => setExportOpen(true)}
+            title="Ekspor Auto-BOM, .md/.pdf, .svg/.png, .zip, muat .hex, & flash USB"
+          >
+            <ArchiveZipIcon size={15} />
+            <span>Ekspor</span>
+          </button>
 
           <button
             type="button"
@@ -1724,6 +1888,7 @@ export const App: React.FC = () => {
           }
         }}
         onExport={() => downloadProjectFile(project)}
+        onOpenExportHub={() => setExportOpen(true)}
         onShare={() => {
           setProjectsOpen(false);
           setShareOpen(true);
@@ -1761,6 +1926,68 @@ export const App: React.FC = () => {
         readOnly={readOnly}
         onClose={() => setDetailComp(null)}
         onAdd={(typeId) => addComponentToCanvas(typeId)}
+      />
+
+      <ExportModal
+        open={exportOpen}
+        board={project.board}
+        bom={bomItems}
+        wireCount={project.circuit.wires.length}
+        hasHex={Boolean(
+          customHex?.hex ||
+            (compiledKey === `${project.board}::${project.sketch}` && compileResult?.ok && compileResult.hex),
+        )}
+        customHexInfo={customHex ? { name: customHex.name, bytes: customHex.bytes } : null}
+        usbSupported={usbSupported}
+        flashBaud={flashBaud}
+        flashing={flashing}
+        flashProgress={flashProgress}
+        flashStatus={flashStatus}
+        flashError={flashError}
+        onClose={() => setExportOpen(false)}
+        onExportJson={() => {
+          downloadProjectFile(project);
+          setToast('Berhasil mengunduh .kanvas.json');
+        }}
+        onExportMd={() => {
+          exportMarkdown(project, catalog);
+          setToast('Berhasil mengunduh laporan .md + Auto-BOM');
+        }}
+        onExportPdf={() => {
+          const ok = exportPdfReport(project, catalog, getActiveCircuitSvg());
+          if (!ok) {
+            setToast('Izinkan pop-up browser untuk membuka tampilan cetak PDF.');
+          }
+        }}
+        onExportSvg={() => {
+          const ok = exportCircuitSvg(getActiveCircuitSvg(), project.title, theme);
+          setToast(ok ? 'Berhasil mengunduh gambar .svg' : 'Kanvas belum tersedia untuk ekspor SVG.');
+        }}
+        onExportPng={async () => {
+          try {
+            const ok = await exportCircuitPng(getActiveCircuitSvg(), project.title, theme);
+            setToast(ok ? 'Berhasil mengunduh gambar .png' : 'Kanvas belum tersedia untuk ekspor PNG.');
+          } catch (err) {
+            setToast(err instanceof Error ? err.message : 'Gagal mengekspor PNG.');
+          }
+        }}
+        onExportZip={() => {
+          const currentKey = `${project.board}::${project.sketch}`;
+          const activeHex =
+            customHex?.hex ??
+            (compiledKey === currentKey && compileResult?.ok ? compileResult.hex : null);
+          exportProjectZip(project, catalog, getActiveCircuitSvg(), theme, activeHex);
+          setToast(activeHex ? 'Bundel .zip lengkap (termasuk firmware.hex) diunduh.' : 'Bundel .zip proyek diunduh.');
+        }}
+        onLoadHexFile={(f) => void handleLoadHexFile(f)}
+        onClearCustomHex={() => {
+          setCustomHex(null);
+          setFlashStatus(null);
+          setFlashError(null);
+          setToast('Kembali menggunakan hasil compile server.');
+        }}
+        onChangeFlashBaud={setFlashBaud}
+        onFlashUsb={() => void handleFlashUsb()}
       />
 
       <KeysModal open={keysOpen} onClose={() => setKeysOpen(false)} />

@@ -260,10 +260,13 @@ impl AvrMcu {
         if self.logic_events.is_empty() || mask != self.last_logic_mask {
             self.last_logic_mask = mask;
             if self.logic_events.len() < 2048 {
-                self.logic_events.push(LogicEvent {
-                    cyc: self.cycles,
-                    mask,
-                });
+                let cyc = self
+                    .logic_events
+                    .last()
+                    .map(|e| e.cyc + 1)
+                    .unwrap_or(self.cycles)
+                    .max(self.cycles);
+                self.logic_events.push(LogicEvent { cyc, mask });
             }
         }
     }
@@ -276,6 +279,37 @@ impl AvrMcu {
                 summary,
             });
         }
+    }
+
+    /// Sintesis gelombang SCK (D13) & MOSI (D11) MSB-first untuk Logic Analyzer & .vcd.
+    /// shortcut: hanya mode 0 (CPOL=0, CPHA=0) pada kanal D11/D13; upgrade bila simulasi slave SPI penuh dibutuhkan.
+    fn synthesize_spi_wave(&mut self, byte: u8) {
+        let base_mask = self.current_pin_mask();
+        let sck_bit = 1u32 << 13;
+        let mosi_bit = 1u32 << 11;
+        let mut t = self
+            .logic_events
+            .last()
+            .map(|e| e.cyc + 2)
+            .unwrap_or(self.cycles)
+            .max(self.cycles);
+        for i in (0..8).rev() {
+            if self.logic_events.len() >= 2046 {
+                break;
+            }
+            let mosi_on = ((byte >> i) & 1) != 0;
+            let low_mask = (base_mask & !(sck_bit | mosi_bit)) | if mosi_on { mosi_bit } else { 0 };
+            let high_mask = low_mask | sck_bit;
+            // Tepi naik SCK (data di-sample saat rising edge) lalu tepi turun
+            self.logic_events.push(LogicEvent { cyc: t, mask: high_mask });
+            t += 2;
+            self.logic_events.push(LogicEvent { cyc: t, mask: low_mask });
+            t += 2;
+        }
+        if self.logic_events.len() < 2048 {
+            self.logic_events.push(LogicEvent { cyc: t, mask: base_mask });
+        }
+        self.last_logic_mask = base_mask;
     }
 
     pub fn take_logic_trace(&mut self) -> LogicTraceBatch {
@@ -878,6 +912,7 @@ impl AvrMcu {
             SPDR => {
                 self.data[SPDR] = val;
                 self.data[SPSR] |= 0x80; // SPIF selesai instan agar polling SPI tidak macet
+                self.synthesize_spi_wave(val);
                 self.record_proto("SPI", format!("TX 0x{val:02X}"));
             }
             UDR0 => {

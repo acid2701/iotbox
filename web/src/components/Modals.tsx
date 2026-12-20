@@ -2,15 +2,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CatalogComponent, CatalogPin, KanvasProject } from '../types';
 import { ComponentDetailPreview, pinFill } from './ComponentArt';
 import {
+  ArchiveZipIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
   DownloadIcon,
+  FileDocIcon,
+  ImageIcon,
   PlusIcon,
+  PrinterIcon,
   ShareIcon,
   TrashIcon,
   UploadIcon,
+  UsbIcon,
 } from './Icons';
+import { BomItem } from '../exportUtils';
 
 interface ProjectsModalProps {
   open: boolean;
@@ -22,6 +28,7 @@ interface ProjectsModalProps {
   onCreateBlank: () => void;
   onDelete: (id: string) => void;
   onExport: () => void;
+  onOpenExportHub: () => void;
   onShare: () => void;
   onImportFile: (file: File) => void;
 }
@@ -36,6 +43,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onCreateBlank,
   onDelete,
   onExport,
+  onOpenExportHub,
   onShare,
   onImportFile,
 }) => {
@@ -77,6 +85,17 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
           <button type="button" className="btn-secondary" onClick={onExport}>
             <DownloadIcon size={14} />
             <span>Ekspor .kanvas.json</span>
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              onClose();
+              onOpenExportHub();
+            }}
+          >
+            <ArchiveZipIcon size={14} />
+            <span>Ekspor &amp; USB</span>
           </button>
           <button type="button" className="btn-secondary" onClick={onShare}>
             <ShareIcon size={14} />
@@ -424,6 +443,250 @@ export const KeysModal: React.FC<KeysModalProps> = ({ open, onClose }) => {
               <span>{desc}</span>
             </div>
           ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface ExportModalProps {
+  open: boolean;
+  board: string;
+  bom: BomItem[];
+  wireCount: number;
+  hasHex: boolean;
+  customHexInfo: { name: string; bytes: number } | null;
+  usbSupported: boolean;
+  flashBaud: number;
+  flashing: boolean;
+  flashProgress: number;
+  flashStatus: string | null;
+  flashError: string | null;
+  onClose: () => void;
+  onExportJson: () => void;
+  onExportMd: () => void;
+  onExportPdf: () => void;
+  onExportSvg: () => void;
+  onExportPng: () => void;
+  onExportZip: () => void;
+  onLoadHexFile: (file: File) => void;
+  onClearCustomHex: () => void;
+  onChangeFlashBaud: (baud: number) => void;
+  onFlashUsb: () => void;
+}
+
+export const ExportModal: React.FC<ExportModalProps> = ({
+  open,
+  board,
+  bom,
+  wireCount,
+  hasHex,
+  customHexInfo,
+  usbSupported,
+  flashBaud,
+  flashing,
+  flashProgress,
+  flashStatus,
+  flashError,
+  onClose,
+  onExportJson,
+  onExportMd,
+  onExportPdf,
+  onExportSvg,
+  onExportPng,
+  onExportZip,
+  onLoadHexFile,
+  onClearCustomHex,
+  onChangeFlashBaud,
+  onFlashUsb,
+}) => {
+  const hexRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const totalParts = bom.reduce((sum, item) => sum + item.qty, 0);
+  const isMega = board === 'arduino:avr:mega';
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-export-title"
+      onClick={onClose}
+    >
+      <div className="modal-card modal-card-detail" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div>
+            <h2 id="modal-export-title">Ekspor, Auto-BOM &amp; Flash USB</h2>
+            <p className="modal-sub">
+              Unduh dokumentasi, gambar vektor/PNG, bundel ZIP, muat firmware .hex lokal, atau flash langsung lewat Web Serial API.
+            </p>
+          </div>
+          <button type="button" className="mini-btn icon-btn" onClick={onClose} aria-label="Tutup jendela ekspor">
+            <CloseIcon size={15} />
+          </button>
+        </div>
+
+        <div className="export-section">
+          <div className="field-label">Ekspor Proyek &amp; Dokumentasi</div>
+          <div className="export-btn-grid">
+            <button type="button" className="btn-secondary" onClick={onExportMd}>
+              <FileDocIcon size={14} />
+              <span>Markdown (.md)</span>
+            </button>
+            <button type="button" className="btn-secondary" onClick={onExportPdf}>
+              <PrinterIcon size={14} />
+              <span>Cetak / PDF</span>
+            </button>
+            <button type="button" className="btn-secondary" onClick={onExportSvg}>
+              <ImageIcon size={14} />
+              <span>Gambar .svg</span>
+            </button>
+            <button type="button" className="btn-secondary" onClick={onExportPng}>
+              <ImageIcon size={14} />
+              <span>Gambar .png</span>
+            </button>
+            <button type="button" className="btn-primary" onClick={onExportZip}>
+              <ArchiveZipIcon size={14} />
+              <span>Bundel .zip</span>
+            </button>
+            <button type="button" className="btn-secondary" onClick={onExportJson}>
+              <DownloadIcon size={14} />
+              <span>.kanvas.json</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="export-section">
+          <div className="field-label">Firmware .hex Lokal &amp; Flash USB (Web Serial)</div>
+          <div className="hex-usb-row">
+            <button type="button" className="btn-secondary" onClick={() => hexRef.current?.click()}>
+              <UploadIcon size={14} />
+              <span>Muat .hex lokal</span>
+            </button>
+            <input
+              ref={hexRef}
+              type="file"
+              accept=".hex,text/plain"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onLoadHexFile(f);
+                e.target.value = '';
+              }}
+            />
+            <select
+              aria-label="Baud rate bootloader USB"
+              className="board-select"
+              disabled={flashing}
+              value={String(flashBaud)}
+              onChange={(e) => onChangeFlashBaud(Number(e.target.value))}
+            >
+              <option value="115200">115200 (Uno / Nano baru)</option>
+              <option value="57600">57600 (Nano lama)</option>
+            </select>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={flashing || !usbSupported || isMega}
+              onClick={onFlashUsb}
+            >
+              <UsbIcon size={14} />
+              <span>{flashing ? `Flashing ${flashProgress}%...` : 'Flash USB'}</span>
+            </button>
+          </div>
+
+          {customHexInfo && (
+            <div className="custom-hex-chip">
+              <span className="mono-num">
+                HEX aktif: <strong>{customHexInfo.name}</strong> ({customHexInfo.bytes} B)
+              </span>
+              <button
+                type="button"
+                className="bp-chip-x"
+                aria-label="Hapus file .hex lokal"
+                onClick={onClearCustomHex}
+              >
+                <CloseIcon size={12} />
+              </button>
+            </div>
+          )}
+
+          {!customHexInfo && !hasHex && (
+            <p className="modal-sub">
+              Belum ada firmware siap. Saat menekan Flash USB, sketch akan di-compile otomatis terlebih dahulu, atau muat berkas <code>.hex</code> lokal.
+            </p>
+          )}
+          {!usbSupported && (
+            <div className="status-banner is-warn" role="status">
+              <span>Browser ini belum mendukung Web Serial API. Gunakan Chrome, Edge, atau Chromium desktop via HTTPS untuk flash USB.</span>
+            </div>
+          )}
+          {isMega && (
+            <div className="status-banner is-warn" role="status">
+              <span>Flash USB otomatis untuk Arduino Mega (STK500v2) belum didukung; gunakan Uno atau Nano (STK500v1).</span>
+            </div>
+          )}
+          {flashing && (
+            <div className="flash-progress-wrap" aria-live="polite">
+              <div className="flash-progress-track">
+                <div className="flash-progress-bar" style={{ width: `${flashProgress}%` }} />
+              </div>
+              <span className="modal-sub mono-num">{flashStatus}</span>
+            </div>
+          )}
+          {!flashing && flashStatus && !flashError && (
+            <div className="status-banner is-ok" role="status">
+              <span>{flashStatus}</span>
+            </div>
+          )}
+          {flashError && (
+            <div className="status-banner is-error" role="alert">
+              <span>{flashError}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="export-section">
+          <div className="field-label">
+            Auto-BOM ({totalParts} komponen · {wireCount} kabel)
+          </div>
+          {bom.length === 0 ? (
+            <p className="empty-hint">Belum ada komponen di kanvas.</p>
+          ) : (
+            <div className="bom-table-wrap">
+              <table className="bom-table">
+                <thead>
+                  <tr>
+                    <th>Komponen</th>
+                    <th>Kode</th>
+                    <th>Kategori</th>
+                    <th className="bom-num">Jml</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bom.map((item) => (
+                    <tr key={item.typeId}>
+                      <td>{item.name}</td>
+                      <td className="mono-num">{item.typeId}</td>
+                      <td>{item.category}</td>
+                      <td className="bom-num mono-num">{item.qty}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

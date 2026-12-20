@@ -1,0 +1,19 @@
+{
+  "name": "Kanvas IoT — Simulator Elektronika & Arduino Web",
+  "short_name": "Kanvas IoT",
+  "description": "Lab Simulator Elektronika dan Arduino Web (Hybrid Rust): rangkai 52 komponen, tulis .ino, simulasi AVR/WASM, dan flash USB.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#010102",
+  "theme_color": "#0f1011",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

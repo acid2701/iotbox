@@ -2213,3 +2213,115 @@ a:focus-visible,
   color: var(--status-run);
   font-weight: 600;
 }
+
+/* Phase 5: Web Serial, Export Hub, Auto-BOM & Flash USB */
+.serial-source-switch {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.status-banner.is-warn {
+  border-color: var(--status-warn);
+  background: color-mix(in srgb, var(--status-warn) 12%, transparent);
+  color: var(--ink);
+}
+
+.status-banner.is-ok {
+  border-color: var(--status-run);
+  background: color-mix(in srgb, var(--status-run) 12%, transparent);
+  color: var(--ink);
+}
+
+.export-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.export-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hex-usb-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.custom-hex-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-2);
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.flash-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flash-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.flash-progress-bar {
+  height: 100%;
+  background: var(--accent);
+  transition: width 150ms ease;
+}
+
+.bom-table-wrap {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+
+.bom-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.bom-table th,
+.bom-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.bom-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  color: var(--ink-subtle);
+  font-weight: 600;
+}
+
+.bom-table tr:last-child td {
+  border-bottom: none;
+}
+
+.bom-num {
+  text-align: right;
+}
+
+@media (max-width: 639px) {
+  .export-btn-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

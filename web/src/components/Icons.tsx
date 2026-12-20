@@ -297,3 +297,42 @@ export const WaveformIcon: React.FC<IconProps> = ({ size = 14, className }) => (
     <path d="M3 16h4V8h5v8h5V8h4" />
   </svg>
 );
+
+export const UsbIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <circle cx="12" cy="19" r="2" />
+    <path d="M12 17V5M9 8l3-3 3 3M12 13l-4-2V8M12 11l4-2V7" />
+    <circle cx="8" cy="7" r="1" fill="currentColor" stroke="none" />
+    <rect x="15" y="5.5" width="2.2" height="2.2" rx="0.4" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const FileDocIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5M9 13h6M9 17h4" />
+  </svg>
+);
+
+export const PrinterIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
+    <rect x="7" y="14" width="10" height="6" rx="1" />
+  </svg>
+);
+
+export const ImageIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="8.5" cy="9.5" r="1.5" />
+    <path d="m21 16-5-5L5 20" />
+  </svg>
+);
+
+export const ArchiveZipIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="4" y="3" width="16" height="18" rx="2" />
+    <path d="M12 3v2M12 7v2M12 11v2" />
+    <rect x="10" y="14" width="4" height="4" rx="0.8" />
+  </svg>
+);
