@@ -668,7 +668,12 @@ export const App: React.FC = () => {
       const batch = JSON.parse(raw) as LogicTraceBatch;
       if (!traceFrozenRef.current || forceCommit) {
         if (batch.events.length > 0) {
-          const next = logicEventsRef.current.concat(batch.events);
+          const next = logicEventsRef.current.slice();
+          for (const ev of batch.events) {
+            if (next.length === 0 || next[next.length - 1].mask !== ev.mask) {
+              next.push(ev);
+            }
+          }
           logicEventsRef.current = next.length > 3000 ? next.slice(-3000) : next;
         }
         if (batch.proto.length > 0) {

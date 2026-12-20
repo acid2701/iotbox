@@ -1942,6 +1942,11 @@ a:focus-visible,
   letter-spacing: 0.04em;
 }
 
+.debug-sub-hex {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .proto-filters {
   display: flex;
   gap: 4px;

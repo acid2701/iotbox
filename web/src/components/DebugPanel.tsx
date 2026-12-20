@@ -142,7 +142,9 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
           </div>
 
           <div className="sreg-row" aria-label="Status Register SREG">
-            <span className="debug-sub-label">SREG ({hex2(debugState.sreg)})</span>
+            <span className="debug-sub-label">
+              SREG <span className="debug-sub-hex mono-num">({hex2(debugState.sreg)})</span>
+            </span>
             <div className="sreg-flags">
               {SREG_FLAGS.map((f) => {
                 const on = ((debugState.sreg >> f.bit) & 1) === 1;
