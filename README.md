@@ -34,3 +34,7 @@ Hasil tinjauan referensi `lioslab.dev/bench` yang sengaja ditunda agar rilis tet
 - **Build frontend:** `cd web && npm ci && npm run build`
 - **Build backend compiler:** `cargo build --release -p compiler-api`
 - **Test workspace:** `cargo test --workspace`
+
+## Kontribusi & Keamanan
+- Repositori ini terbuka untuk kontribusi publik melalui *fork* dan *Pull Request*. Semua PR disaring dan hanya maintainer (`@acid2701`) yang berwenang me-merge ke `main`.
+- Baca [CONTRIBUTING.md](CONTRIBUTING.md) sebelum membuka PR dan [SECURITY.md](SECURITY.md) untuk pelaporan celah keamanan secara privat.
