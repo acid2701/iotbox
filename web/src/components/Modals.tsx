@@ -7,6 +7,7 @@ import {
   CloseIcon,
   CopyIcon,
   DownloadIcon,
+  FeedGridIcon,
   FileDocIcon,
   ImageIcon,
   PlusIcon,
@@ -15,6 +16,7 @@ import {
   TrashIcon,
   UploadIcon,
   UsbIcon,
+  UsersGroupIcon,
 } from './Icons';
 import { BomItem } from '../exportUtils';
 
@@ -37,6 +39,7 @@ interface ProjectsModalProps {
   onShare: () => void;
   onImportFile: (file: File) => void;
   onOpenCloudSlug: (slug: string) => void;
+  onNavigate?: (path: string) => void;
   onChangeCloudVisibility: (slug: string, vis: ProjectVisibility) => void;
   onDeleteCloudProject: (slug: string) => void;
   onClaimGuestProjects: () => void;
@@ -67,6 +70,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onShare,
   onImportFile,
   onOpenCloudSlug,
+  onNavigate,
   onChangeCloudVisibility,
   onDeleteCloudProject,
   onClaimGuestProjects,
@@ -170,6 +174,32 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
             <UploadIcon size={14} />
             <span>Impor File</span>
           </button>
+          <a
+            href="/feed"
+            className="btn-secondary link-btn"
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault();
+                onNavigate('/feed');
+              }
+            }}
+          >
+            <FeedGridIcon size={14} />
+            <span>Feed Karya</span>
+          </a>
+          <a
+            href="/classes"
+            className="btn-secondary link-btn"
+            onClick={(e) => {
+              if (onNavigate) {
+                e.preventDefault();
+                onNavigate('/classes');
+              }
+            }}
+          >
+            <UsersGroupIcon size={14} />
+            <span>Kelas</span>
+          </a>
           <input
             ref={fileRef}
             type="file"

@@ -1,5 +1,6 @@
 mod admin;
 mod auth;
+mod community;
 mod compiler;
 mod projects;
 mod security;
@@ -21,6 +22,13 @@ use admin::{
     admin_overview_handler, admin_update_settings_handler, admin_update_user_handler,
 };
 use auth::{auth_me_handler, logout_handler, oauth_callback_handler, oauth_start_handler};
+use community::{
+    add_class_project_handler, create_class_handler, create_comment_handler, delete_class_handler,
+    delete_comment_handler, delete_feed_handler, get_class_detail_handler, get_feed_detail_handler,
+    join_class_handler, list_classes_handler, list_feed_handler, patch_class_handler,
+    patch_class_member_handler, publish_feed_handler, react_feed_handler,
+    remove_class_member_handler, remove_class_project_handler,
+};
 use compiler::{compile_handler, CompilerConfig, RateLimiter, ALLOWED_BOARDS, MAX_SKETCH_BYTES};
 use projects::{
     claim_guest_projects_handler, create_project_handler, delete_project_handler,
@@ -35,6 +43,7 @@ pub struct AppState {
     pub compile_semaphore: Arc<Semaphore>,
     pub compile_limiter: Arc<RateLimiter>,
     pub project_limiter: Arc<RateLimiter>,
+    pub community_limiter: Arc<RateLimiter>,
     pub projects: Arc<ProjectStore>,
     pub master_key: MasterKey,
     pub http: reqwest::Client,
@@ -104,6 +113,7 @@ async fn main() {
         compile_semaphore: Arc::new(Semaphore::new(2)),
         compile_limiter: Arc::new(RateLimiter::new(20, Duration::from_secs(60))),
         project_limiter: Arc::new(RateLimiter::new(15, Duration::from_secs(3600))),
+        community_limiter: Arc::new(RateLimiter::new(30, Duration::from_secs(60))),
         projects,
         master_key: MasterKey::from_env(),
         http,
@@ -179,6 +189,41 @@ async fn main() {
             get(admin_get_settings_handler).put(admin_update_settings_handler),
         )
         .route("/api/v1/admin/audit-logs", get(admin_audit_logs_handler))
+        // Komunitas: Feed (/feed) & Kelas (/classes)
+        .route("/api/v1/feed", get(list_feed_handler).post(publish_feed_handler))
+        .route(
+            "/api/v1/feed/{slug}",
+            get(get_feed_detail_handler).delete(delete_feed_handler),
+        )
+        .route("/api/v1/feed/{slug}/react", post(react_feed_handler))
+        .route("/api/v1/feed/{slug}/comments", post(create_comment_handler))
+        .route(
+            "/api/v1/feed/{slug}/comments/{id}",
+            axum::routing::delete(delete_comment_handler),
+        )
+        .route(
+            "/api/v1/classes",
+            get(list_classes_handler).post(create_class_handler),
+        )
+        .route("/api/v1/classes/join", post(join_class_handler))
+        .route(
+            "/api/v1/classes/{id}",
+            get(get_class_detail_handler)
+                .patch(patch_class_handler)
+                .delete(delete_class_handler),
+        )
+        .route(
+            "/api/v1/classes/{id}/projects",
+            post(add_class_project_handler),
+        )
+        .route(
+            "/api/v1/classes/{id}/projects/{slug}",
+            axum::routing::delete(remove_class_project_handler),
+        )
+        .route(
+            "/api/v1/classes/{id}/members/{user_id}",
+            patch(patch_class_member_handler).delete(remove_class_member_handler),
+        )
         .layer(DefaultBodyLimit::max(MAX_PROJECT_BYTES))
         .layer(cors)
         .with_state(state);

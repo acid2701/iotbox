@@ -364,3 +364,55 @@ export const LogOutIcon: React.FC<IconProps> = ({ size = 14, className }) => (
     <path d="m16 17 5-5-5-5M21 12H9" />
   </svg>
 );
+
+export const FeedGridIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg {...baseProps(size, className)}>
+    <rect x="3" y="4" width="8" height="7" rx="1.5" />
+    <rect x="13" y="4" width="8" height="7" rx="1.5" />
+    <rect x="3" y="13" width="18" height="7" rx="1.5" />
+  </svg>
+);
+
+export const UsersGroupIcon: React.FC<IconProps> = ({ size = 15, className }) => (
+  <svg {...baseProps(size, className)}>
+    <circle cx="9" cy="8.5" r="3" />
+    <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+    <circle cx="17" cy="9.5" r="2.3" />
+    <path d="M16 19a4.5 4.5 0 0 1 4.8-3.8" />
+  </svg>
+);
+
+export const HeartIcon: React.FC<IconProps & { filled?: boolean }> = ({
+  size = 14,
+  className,
+  filled = false,
+}) => (
+  <svg {...baseProps(size, className)} fill={filled ? 'currentColor' : 'none'}>
+    <path d="M12 20.5s-7.5-4.7-9.2-9C1.4 7.9 3.6 4.5 7.2 4.5c2 0 3.7 1.1 4.8 2.8 1.1-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.4 4.4 7-1.7 4.3-9.2 9-9.2 9Z" />
+  </svg>
+);
+
+export const BookmarkIcon: React.FC<IconProps & { filled?: boolean }> = ({
+  size = 14,
+  className,
+  filled = false,
+}) => (
+  <svg {...baseProps(size, className)} fill={filled ? 'currentColor' : 'none'}>
+    <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4Z" />
+  </svg>
+);
+
+export const MessageIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <path d="M4 5.5A2 2 0 0 1 6 3.5h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4Z" />
+  </svg>
+);
+
+export const ForkIcon: React.FC<IconProps> = ({ size = 14, className }) => (
+  <svg {...baseProps(size, className)}>
+    <circle cx="6" cy="5.5" r="2.2" />
+    <circle cx="18" cy="5.5" r="2.2" />
+    <circle cx="12" cy="18.5" r="2.2" />
+    <path d="M6 7.7v2.3a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7.7M12 13v3.3" />
+  </svg>
+);

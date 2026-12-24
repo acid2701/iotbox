@@ -270,3 +270,102 @@ export interface DebugState {
   hitBreakpoint: number | null;
   breakpoints: number[];
 }
+
+// --- Fase 7: Feed Karya & Kelas / Komunitas ---
+
+export type FeedCategory =
+  | 'umum'
+  | 'sensor'
+  | 'otomasi'
+  | 'display'
+  | 'robotik'
+  | 'pembelajaran';
+
+export interface FeedBomEntry {
+  typeId: string;
+  qty: number;
+}
+
+export interface FeedThumbData {
+  vb?: [number, number, number, number];
+  comps?: Array<{ t: string; x: number; y: number; w: number; h: number }>;
+  wires?: Array<{ x1: number; y1: number; x2: number; y2: number; c: string }>;
+}
+
+export interface FeedPostItem {
+  slug: string;
+  title: string;
+  description: string;
+  category: FeedCategory | string;
+  board: string;
+  authorName: string;
+  bom: FeedBomEntry[];
+  thumb: FeedThumbData;
+  componentCount: number;
+  wireCount: number;
+  views: number;
+  likesCount: number;
+  bookmarksCount: number;
+  commentsCount: number;
+  likedByMe: boolean;
+  bookmarkedByMe: boolean;
+  canEdit: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FeedCommentItem {
+  id: number;
+  postSlug: string;
+  parentId: number | null;
+  userId: string;
+  authorName: string;
+  body: string;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+export interface FeedDetailResponse {
+  post: FeedPostItem;
+  comments: FeedCommentItem[];
+}
+
+export type ClassRole = 'owner' | 'teacher' | 'member';
+
+export interface ClassSummary {
+  id: string;
+  name: string;
+  description: string;
+  inviteCode: string | null;
+  role: ClassRole;
+  memberCount: number;
+  projectCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClassMemberItem {
+  userId: string;
+  name: string;
+  email: string;
+  role: ClassRole;
+  joinedAt: string;
+}
+
+export interface ClassProjectItem {
+  id: number;
+  projectSlug: string;
+  title: string;
+  board: string;
+  note: string;
+  addedBy: string;
+  addedByName: string;
+  canRemove: boolean;
+  createdAt: string;
+}
+
+export interface ClassDetailResponse {
+  class: ClassSummary;
+  members: ClassMemberItem[];
+  projects: ClassProjectItem[];
+}

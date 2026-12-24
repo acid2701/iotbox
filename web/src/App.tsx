@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   claimGuestProjects,
   compileSketch,
@@ -14,6 +14,8 @@ import {
 } from './api';
 import { AdminPage } from './components/AdminPage';
 import { AuthModal } from './components/AuthModal';
+import { ClassesPage } from './components/ClassesPage';
+import { FeedPage } from './components/FeedPage';
 import { CircuitCanvas, WIRE_COLORS } from './components/CircuitCanvas';
 import { componentBoxSize, ComponentThumb } from './components/ComponentArt';
 import { CodeEditor } from './components/CodeEditor';
@@ -32,6 +34,7 @@ import {
   CloseIcon,
   CodeBracketsIcon,
   CompileBoltIcon,
+  FeedGridIcon,
   FolderIcon,
   GridComponentsIcon,
   MoonIcon,
@@ -45,6 +48,7 @@ import {
   SunIcon,
   TerminalIcon,
   UserIcon,
+  UsersGroupIcon,
   VolumeOffIcon,
   VolumeOnIcon,
   WaveformIcon,
@@ -1180,7 +1184,7 @@ export const App: React.FC = () => {
     }
   }
 
-  async function refreshCloudProjects() {
+  const refreshCloudProjects = useCallback(async () => {
     setCloudLoading(true);
     setCloudError(null);
     try {
@@ -1192,7 +1196,7 @@ export const App: React.FC = () => {
     } finally {
       setCloudLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void refreshAuth();
@@ -1224,6 +1228,31 @@ export const App: React.FC = () => {
     setRoutePath(path);
     const m = path.match(/^\/p\/([a-zA-Z0-9_-]+)/);
     setSharedSlug(m ? m[1] : null);
+  }
+
+  async function handleForkSlug(slug: string) {
+    try {
+      stopSimulation();
+      const meta = await fetchSharedProject(slug, getEditToken(slug));
+      const forked: KanvasProject = {
+        ...meta.project,
+        id: createId('proj'),
+        title: `${meta.project.title} (Salinan)`,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveLocalProject(forked);
+      const list = await listLocalProjects();
+      setLocalProjects(list);
+      setProject(forked);
+      resetHistory();
+      setSharedSlug(null);
+      setRoutePath('/');
+      window.history.pushState({}, '', '/');
+      setSaveLabel('Tersimpan lokal');
+      setToast('Proyek disalin ke workspace Anda');
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : 'Gagal menyalin proyek ke workspace.');
+    }
   }
 
   async function handleClaimGuest() {
@@ -1603,6 +1632,90 @@ export const App: React.FC = () => {
     </section>
   );
 
+  const toastNode = toast ? (
+    <div className="toast-pill" role="status" aria-live="polite">
+      <span>{toast}</span>
+      <button
+        type="button"
+        className="banner-close-btn"
+        aria-label="Tutup notifikasi"
+        title="Tutup notifikasi"
+        onClick={() => setToast(null)}
+      >
+        <CloseIcon size={13} />
+      </button>
+    </div>
+  ) : null;
+
+  if (routePath === '/feed' || routePath.startsWith('/feed/')) {
+    return (
+      <>
+        <FeedPage
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          auth={auth}
+          catalog={catalog}
+          myCloudProjects={[...cloudAccountProjects, ...cloudGuestProjects]}
+          onNavigate={navigateTo}
+          onOpenAuth={() => {
+            setAuthError(null);
+            setAuthOpen(true);
+          }}
+          onForkSlug={handleForkSlug}
+          onRefreshCloud={refreshCloudProjects}
+        />
+        <AuthModal
+          open={authOpen}
+          auth={auth}
+          busy={authBusy}
+          error={authError}
+          onClose={() => setAuthOpen(false)}
+          onClaimGuest={() => void handleClaimGuest()}
+          onLogout={() => void handleLogout()}
+          onOpenAdmin={() => {
+            setAuthOpen(false);
+            navigateTo('/admin');
+          }}
+        />
+        {toastNode}
+      </>
+    );
+  }
+
+  if (routePath === '/classes' || routePath.startsWith('/classes/')) {
+    return (
+      <>
+        <ClassesPage
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          auth={auth}
+          myCloudProjects={[...cloudAccountProjects, ...cloudGuestProjects]}
+          onNavigate={navigateTo}
+          onOpenAuth={() => {
+            setAuthError(null);
+            setAuthOpen(true);
+          }}
+          onForkSlug={handleForkSlug}
+          onRefreshCloud={refreshCloudProjects}
+        />
+        <AuthModal
+          open={authOpen}
+          auth={auth}
+          busy={authBusy}
+          error={authError}
+          onClose={() => setAuthOpen(false)}
+          onClaimGuest={() => void handleClaimGuest()}
+          onLogout={() => void handleLogout()}
+          onOpenAdmin={() => {
+            setAuthOpen(false);
+            navigateTo('/admin');
+          }}
+        />
+        {toastNode}
+      </>
+    );
+  }
+
   if (routePath === '/admin' || routePath.startsWith('/admin/')) {
     return (
       <AdminPage
@@ -1634,6 +1747,30 @@ export const App: React.FC = () => {
             <BrandCircuitIcon size={18} className="brand-icon" />
             <span className="brand-name">Kanvas IoT</span>
           </a>
+          <nav className="community-nav topbar-community-nav" aria-label="Komunitas">
+            <a
+              href="/feed"
+              className="community-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/feed');
+              }}
+            >
+              <FeedGridIcon size={14} />
+              <span>Feed</span>
+            </a>
+            <a
+              href="/classes"
+              className="community-nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateTo('/classes');
+              }}
+            >
+              <UsersGroupIcon size={14} />
+              <span>Kelas</span>
+            </a>
+          </nav>
           <input
             type="text"
             className="title-input"
@@ -1996,20 +2133,7 @@ export const App: React.FC = () => {
       </nav>
 
       {/* Toast */}
-      {toast && (
-        <div className="toast-pill" role="status" aria-live="polite">
-          <span>{toast}</span>
-          <button
-            type="button"
-            className="banner-close-btn"
-            aria-label="Tutup notifikasi"
-            title="Tutup notifikasi"
-            onClick={() => setToast(null)}
-          >
-            <CloseIcon size={13} />
-          </button>
-        </div>
-      )}
+      {toastNode}
 
       {/* Modals */}
       <ProjectsModal
@@ -2084,6 +2208,10 @@ export const App: React.FC = () => {
           }
         }}
         onOpenCloudSlug={(slug) => navigateTo(`/p/${slug}`)}
+        onNavigate={(path) => {
+          setProjectsOpen(false);
+          navigateTo(path);
+        }}
         onChangeCloudVisibility={async (slug, vis) => {
           try {
             await updateProjectVisibility(slug, vis, getEditToken(slug));

@@ -6,7 +6,12 @@ import {
   AuthMeResponse,
   CatalogComponent,
   CatalogLibrary,
+  ClassDetailResponse,
+  ClassSummary,
   CompileResult,
+  FeedCommentItem,
+  FeedDetailResponse,
+  FeedPostItem,
   KanvasProject,
   MyProjectsResponse,
   ProjectVisibility,
@@ -268,4 +273,172 @@ export function saveAdminSettings(
 
 export function fetchAdminAuditLogs(limit = 100): Promise<AuditLogItem[]> {
   return adminJson<AuditLogItem[]>(`/api/v1/admin/audit-logs?limit=${limit}`);
+}
+
+// --- Fase 7: Feed Karya (/feed) & Kelas (/classes) ---
+export function fetchFeedList(params: {
+  q?: string;
+  board?: string;
+  category?: string;
+  sort?: 'latest' | 'popular';
+  saved?: boolean;
+}): Promise<{ items: FeedPostItem[]; total: number }> {
+  const qs = new URLSearchParams();
+  if (params.q?.trim()) qs.set('q', params.q.trim());
+  if (params.board && params.board !== 'all') qs.set('board', params.board);
+  if (params.category && params.category !== 'all') qs.set('category', params.category);
+  if (params.sort) qs.set('sort', params.sort);
+  if (params.saved) qs.set('saved', '1');
+  const qStr = qs.toString();
+  return adminJson<{ items: FeedPostItem[]; total: number }>(`/api/v1/feed${qStr ? `?${qStr}` : ''}`);
+}
+
+export function fetchFeedDetail(slug: string): Promise<FeedDetailResponse> {
+  return adminJson<FeedDetailResponse>(`/api/v1/feed/${encodeURIComponent(slug)}`);
+}
+
+export function publishToFeed(
+  body: { slug: string; title?: string; description?: string; category?: string },
+  editToken?: string | null,
+): Promise<{ slug: string; updated: boolean }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (editToken) headers['X-Edit-Token'] = editToken;
+  return adminJson<{ slug: string; updated: boolean }>('/api/v1/feed', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+export function unpublishFromFeed(slug: string, editToken?: string | null): Promise<{ ok: boolean }> {
+  const headers: Record<string, string> = {};
+  if (editToken) headers['X-Edit-Token'] = editToken;
+  return adminJson<{ ok: boolean }>(`/api/v1/feed/${encodeURIComponent(slug)}`, {
+    method: 'DELETE',
+    headers,
+  });
+}
+
+export function toggleFeedReaction(
+  slug: string,
+  kind: 'like' | 'bookmark',
+): Promise<{ kind: 'like' | 'bookmark'; active: boolean; count: number }> {
+  return adminJson<{ kind: 'like' | 'bookmark'; active: boolean; count: number }>(
+    `/api/v1/feed/${encodeURIComponent(slug)}/react`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind }),
+    },
+  );
+}
+
+export function postFeedComment(
+  slug: string,
+  body: string,
+  parentId?: number | null,
+): Promise<FeedCommentItem> {
+  return adminJson<FeedCommentItem>(`/api/v1/feed/${encodeURIComponent(slug)}/comments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body, parentId: parentId ?? null }),
+  });
+}
+
+export function deleteFeedComment(
+  slug: string,
+  commentId: number,
+): Promise<{ ok: boolean; commentsCount: number }> {
+  return adminJson<{ ok: boolean; commentsCount: number }>(
+    `/api/v1/feed/${encodeURIComponent(slug)}/comments/${commentId}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function fetchClasses(): Promise<{ items: ClassSummary[] }> {
+  return adminJson<{ items: ClassSummary[] }>('/api/v1/classes');
+}
+
+export function createClass(body: { name: string; description?: string }): Promise<ClassSummary> {
+  return adminJson<ClassSummary>('/api/v1/classes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export function joinClassByCode(inviteCode: string): Promise<{ classId: string; name: string; alreadyMember: boolean }> {
+  return adminJson<{ classId: string; name: string; alreadyMember: boolean }>('/api/v1/classes/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inviteCode }),
+  });
+}
+
+export function fetchClassDetail(id: string): Promise<ClassDetailResponse> {
+  return adminJson<ClassDetailResponse>(`/api/v1/classes/${encodeURIComponent(id)}`);
+}
+
+export function patchClass(
+  id: string,
+  body: { name?: string; description?: string; regenerateCode?: boolean },
+): Promise<{ id: string; name: string; description: string; inviteCode: string }> {
+  return adminJson<{ id: string; name: string; description: string; inviteCode: string }>(
+    `/api/v1/classes/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function deleteClassById(id: string): Promise<{ ok: boolean }> {
+  return adminJson<{ ok: boolean }>(`/api/v1/classes/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function addProjectToClass(
+  classId: string,
+  slug: string,
+  note = '',
+): Promise<{ ok: boolean; slug: string; title: string }> {
+  return adminJson<{ ok: boolean; slug: string; title: string }>(
+    `/api/v1/classes/${encodeURIComponent(classId)}/projects`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug, note }),
+    },
+  );
+}
+
+export function removeProjectFromClass(classId: string, slug: string): Promise<{ ok: boolean }> {
+  return adminJson<{ ok: boolean }>(
+    `/api/v1/classes/${encodeURIComponent(classId)}/projects/${encodeURIComponent(slug)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function updateClassMemberRole(
+  classId: string,
+  userId: string,
+  role: 'teacher' | 'member',
+): Promise<{ ok: boolean; role: string }> {
+  return adminJson<{ ok: boolean; role: string }>(
+    `/api/v1/classes/${encodeURIComponent(classId)}/members/${encodeURIComponent(userId)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role }),
+    },
+  );
+}
+
+export function removeClassMember(classId: string, userId: string): Promise<{ ok: boolean }> {
+  return adminJson<{ ok: boolean }>(
+    `/api/v1/classes/${encodeURIComponent(classId)}/members/${encodeURIComponent(userId)}`,
+    { method: 'DELETE' },
+  );
 }

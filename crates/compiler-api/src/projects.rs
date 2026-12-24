@@ -135,7 +135,82 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
              ip TEXT,
              created_at TEXT NOT NULL
          );
-         CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);",
+         CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);
+
+         CREATE TABLE IF NOT EXISTS feed_posts (
+             slug TEXT PRIMARY KEY,
+             title TEXT NOT NULL,
+             description TEXT NOT NULL DEFAULT '',
+             category TEXT NOT NULL DEFAULT 'umum',
+             board TEXT NOT NULL,
+             author_id TEXT,
+             author_name TEXT NOT NULL,
+             bom_json TEXT NOT NULL DEFAULT '[]',
+             thumb_json TEXT NOT NULL DEFAULT '{}',
+             component_count INTEGER NOT NULL DEFAULT 0,
+             wire_count INTEGER NOT NULL DEFAULT 0,
+             views INTEGER NOT NULL DEFAULT 0,
+             likes_count INTEGER NOT NULL DEFAULT 0,
+             bookmarks_count INTEGER NOT NULL DEFAULT 0,
+             comments_count INTEGER NOT NULL DEFAULT 0,
+             created_at TEXT NOT NULL,
+             updated_at TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_feed_posts_created ON feed_posts(created_at DESC);
+         CREATE INDEX IF NOT EXISTS idx_feed_posts_likes ON feed_posts(likes_count DESC, views DESC);
+         CREATE INDEX IF NOT EXISTS idx_feed_posts_cat ON feed_posts(category);
+
+         CREATE TABLE IF NOT EXISTS feed_reactions (
+             post_slug TEXT NOT NULL,
+             user_id TEXT NOT NULL,
+             kind TEXT NOT NULL,
+             created_at TEXT NOT NULL,
+             PRIMARY KEY (post_slug, user_id, kind)
+         );
+         CREATE INDEX IF NOT EXISTS idx_feed_reactions_user ON feed_reactions(user_id, kind);
+
+         CREATE TABLE IF NOT EXISTS feed_comments (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             post_slug TEXT NOT NULL,
+             parent_id INTEGER,
+             user_id TEXT NOT NULL,
+             author_name TEXT NOT NULL,
+             body TEXT NOT NULL,
+             created_at TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_feed_comments_post ON feed_comments(post_slug, created_at ASC);
+
+         CREATE TABLE IF NOT EXISTS classes (
+             id TEXT PRIMARY KEY,
+             name TEXT NOT NULL,
+             description TEXT NOT NULL DEFAULT '',
+             invite_code TEXT NOT NULL UNIQUE,
+             owner_id TEXT NOT NULL,
+             created_at TEXT NOT NULL,
+             updated_at TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_classes_owner ON classes(owner_id);
+
+         CREATE TABLE IF NOT EXISTS class_members (
+             class_id TEXT NOT NULL,
+             user_id TEXT NOT NULL,
+             role TEXT NOT NULL DEFAULT 'member',
+             joined_at TEXT NOT NULL,
+             PRIMARY KEY (class_id, user_id)
+         );
+         CREATE INDEX IF NOT EXISTS idx_class_members_user ON class_members(user_id);
+
+         CREATE TABLE IF NOT EXISTS class_projects (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             class_id TEXT NOT NULL,
+             project_slug TEXT NOT NULL,
+             title TEXT NOT NULL,
+             note TEXT NOT NULL DEFAULT '',
+             added_by TEXT NOT NULL,
+             created_at TEXT NOT NULL,
+             UNIQUE(class_id, project_slug)
+         );
+         CREATE INDEX IF NOT EXISTS idx_class_projects_class ON class_projects(class_id, created_at DESC);",
     )?;
 
     // Migrasi idempoten untuk DB lama Fase 1-5
@@ -319,7 +394,7 @@ fn api_err(status: StatusCode, msg: &'static str) -> (StatusCode, Json<ApiError>
     (status, Json(ApiError { error: msg }))
 }
 
-fn edit_token_hash_from_headers(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn edit_token_hash_from_headers(headers: &HeaderMap) -> Option<String> {
     headers
         .get("x-edit-token")
         .and_then(|v| v.to_str().ok())
@@ -328,7 +403,7 @@ fn edit_token_hash_from_headers(headers: &HeaderMap) -> Option<String> {
         .map(sha256_hex)
 }
 
-fn is_authorized_for_project(
+pub(crate) fn is_authorized_for_project(
     expected_token_hash: &str,
     owner_id: Option<&str>,
     guest_id_hash: Option<&str>,
@@ -575,6 +650,13 @@ pub async fn claim_guest_projects_handler(
     let ip = extract_client_ip(&headers, Some(addr.ip()));
     let now = now_iso_utc();
     let claimed = state.projects.with_conn(|conn| {
+        let _ = conn.execute(
+            "UPDATE feed_posts SET author_id = ?1, author_name = ?2, updated_at = ?3
+             WHERE slug IN (
+                 SELECT slug FROM projects WHERE guest_id_hash = ?4 AND owner_id IS NULL
+             )",
+            params![user.id, user.name, now, guest_hash],
+        );
         let count = conn
             .execute(
                 "UPDATE projects SET owner_id = ?1, guest_id_hash = NULL, updated_at = ?2
@@ -827,6 +909,15 @@ fn update_project_row(
         "UPDATE projects SET title = ?1, board = ?2, payload_json = ?3, visibility = ?4, updated_at = ?5 WHERE slug = ?6",
         params![title, board, payload_json, final_vis, now, slug],
     )?;
+    if final_vis != "public" {
+        crate::community::delete_feed_post_cascade(&conn, slug);
+    }
+    if final_vis == "private" {
+        let _ = conn.execute(
+            "DELETE FROM class_projects WHERE project_slug = ?1",
+            params![slug],
+        );
+    }
     Ok(UpdateOutcome::Updated(final_vis.to_string()))
 }
 
@@ -873,6 +964,15 @@ pub async fn patch_visibility_handler(
             "UPDATE projects SET visibility = ?1, updated_at = ?2 WHERE slug = ?3",
             params![vis, now, slug.trim()],
         );
+        if vis != "public" {
+            crate::community::delete_feed_post_cascade(conn, slug.trim());
+        }
+        if vis == "private" {
+            let _ = conn.execute(
+                "DELETE FROM class_projects WHERE project_slug = ?1",
+                params![slug.trim()],
+            );
+        }
         UpdateOutcome::Updated(vis.to_string())
     });
 
@@ -920,6 +1020,11 @@ pub async fn delete_project_handler(
         ) {
             return UpdateOutcome::Forbidden;
         }
+        crate::community::delete_feed_post_cascade(conn, slug.trim());
+        let _ = conn.execute(
+            "DELETE FROM class_projects WHERE project_slug = ?1",
+            params![slug.trim()],
+        );
         let _ = conn.execute("DELETE FROM projects WHERE slug = ?1", params![slug.trim()]);
         if let Some(u) = &caller.user {
             record_audit(conn, Some(&u.id), Some(&u.email), "project.delete", Some(slug.trim()), None, Some(&ip), &now);
