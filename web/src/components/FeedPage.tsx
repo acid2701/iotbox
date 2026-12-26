@@ -62,6 +62,12 @@ const BOARD_LABELS: Record<string, string> = {
   'arduino:avr:uno': 'UNO',
   'arduino:avr:nano': 'Nano',
   'arduino:avr:mega': 'Mega',
+  'esp8266:esp8266:nodemcuv2': 'NodeMCU',
+  'esp8266:esp8266:d1_mini': 'D1 Mini',
+  'esp32:esp32:esp32': 'ESP32',
+  'esp32:esp32:esp32cam': 'ESP32-CAM',
+  'rp2040:rp2040:rpipico': 'Pico',
+  'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8': 'STM32',
 };
 
 function formatShortDate(iso: string): string {
@@ -437,6 +443,12 @@ export const FeedPage: React.FC<FeedPageProps> = ({
               <option value="arduino:avr:uno">Arduino UNO</option>
               <option value="arduino:avr:nano">Arduino Nano</option>
               <option value="arduino:avr:mega">Arduino Mega</option>
+              <option value="esp8266:esp8266:nodemcuv2">NodeMCU ESP8266</option>
+              <option value="esp8266:esp8266:d1_mini">Wemos D1 Mini</option>
+              <option value="esp32:esp32:esp32">ESP32 DevKit V1</option>
+              <option value="esp32:esp32:esp32cam">ESP32-CAM</option>
+              <option value="rp2040:rp2040:rpipico">Raspberry Pi Pico</option>
+              <option value="STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8">STM32 Blue Pill</option>
             </select>
             <select
               className="vis-select community-select"

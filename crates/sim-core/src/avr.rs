@@ -1,4 +1,7 @@
 use crate::debug::{disasm_avr, DebugState, LogicEvent, LogicTraceBatch, ProtoEvent};
+use crate::peripherals::{
+    build_dht11_waveform, build_dht22_waveform, build_ds18b20_scratchpad, build_nmea_pair, Bh1750State, Bme280State, Ina219State, Max7219Decoder, Mfrc522State, Mpu6050State, RtcDs3231State, SdCardState, St7735Decoder, Tm1637Decoder,
+};
 use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +122,326 @@ pub struct Hcsr04Link {
     pub echo_end_cyc: u64,
 }
 
+#[derive(Clone, Debug)]
+pub struct Dht11Link {
+    pub uid: String,
+    pub data_pin: usize,
+    pub is_dht22: bool,
+    pub temp_c: f32,
+    pub humidity: f32,
+    pub host_low_start: u64,
+    pub was_out_low: bool,
+    pub tx_start_cyc: u64,
+    pub tx_edges: Vec<(u64, bool)>,
+    pub tx_idx: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct Ds18b20Link {
+    pub uid: String,
+    pub data_pin: usize,
+    pub temp_c: f32,
+    pub was_out_low: bool,
+    pub low_start_cyc: u64,
+    pub presence_end_cyc: u64,
+    pub rx_byte: u8,
+    pub rx_bits: u8,
+    pub rom_skipped: bool,
+    pub tx_bytes: Vec<u8>,
+    pub tx_byte_idx: usize,
+    pub tx_bit_idx: u8,
+    pub tx_pulse_end_cyc: u64,
+}
+
+impl Ds18b20Link {
+    pub fn new(uid: String, data_pin: usize, temp_c: f32) -> Self {
+        Self {
+            uid,
+            data_pin,
+            temp_c,
+            was_out_low: false,
+            low_start_cyc: 0,
+            presence_end_cyc: 0,
+            rx_byte: 0,
+            rx_bits: 0,
+            rom_skipped: false,
+            tx_bytes: Vec::new(),
+            tx_byte_idx: 0,
+            tx_bit_idx: 0,
+            tx_pulse_end_cyc: 0,
+        }
+    }
+
+    pub fn reset_bus(&mut self) {
+        self.rx_byte = 0;
+        self.rx_bits = 0;
+        self.rom_skipped = false;
+        self.tx_bytes.clear();
+        self.tx_byte_idx = 0;
+        self.tx_bit_idx = 0;
+        self.tx_pulse_end_cyc = 0;
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Tcs3200Link {
+    pub uid: String,
+    pub s0_pin: Option<usize>,
+    pub s1_pin: Option<usize>,
+    pub s2_pin: Option<usize>,
+    pub s3_pin: Option<usize>,
+    pub oe_pin: Option<usize>,
+    pub out_pin: Option<usize>,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub out_high: bool,
+    pub next_toggle_cyc: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct GpsNeo6mLink {
+    pub uid: String,
+    pub lat: f32,
+    pub lon: f32,
+    pub sats: u8,
+    pub uart_wired: bool,
+    pub last_emit_cyc: u64,
+    pub last_nmea: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct St7735Link {
+    pub uid: String,
+    pub cs_pin: usize,
+    pub dc_pin: usize,
+    pub rst_pin: Option<usize>,
+    pub decoder: St7735Decoder,
+}
+
+#[derive(Clone, Debug)]
+pub struct SdCardLink {
+    pub uid: String,
+    pub cs_pin: usize,
+    pub state: SdCardState,
+}
+
+#[derive(Clone, Debug)]
+pub struct Tm1637Link {
+    pub uid: String,
+    pub clk_pin: usize,
+    pub dio_pin: usize,
+    pub last_clk_high: bool,
+    pub last_dio_high: bool,
+    pub in_frame: bool,
+    pub bit_idx: u8,
+    pub cur_byte: u8,
+    pub ack_pending: bool,
+    pub ack_low: bool,
+    pub decoder: Tm1637Decoder,
+}
+
+impl Tm1637Link {
+    pub fn new(uid: String, clk_pin: usize, dio_pin: usize) -> Self {
+        Self {
+            uid,
+            clk_pin,
+            dio_pin,
+            last_clk_high: true,
+            last_dio_high: true,
+            in_frame: false,
+            bit_idx: 0,
+            cur_byte: 0,
+            ack_pending: false,
+            ack_low: false,
+            decoder: Tm1637Decoder::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct NeoPixelLink {
+    pub uid: String,
+    pub din_pin: usize,
+    pub was_high: bool,
+    pub rise_cyc: u64,
+    pub fall_cyc: u64,
+    pub cur_byte: u8,
+    pub bit_cnt: u8,
+    pub cur_grb: [u8; 3],
+    pub byte_in_px: u8,
+    pub pending: [[u8; 3]; 8],
+    pub px_idx: usize,
+    pub displayed: [[u8; 3]; 8],
+}
+
+impl NeoPixelLink {
+    pub fn new(uid: String, din_pin: usize) -> Self {
+        Self {
+            uid,
+            din_pin,
+            was_high: false,
+            rise_cyc: 0,
+            fall_cyc: 0,
+            cur_byte: 0,
+            bit_cnt: 0,
+            cur_grb: [0; 3],
+            byte_in_px: 0,
+            pending: [[0; 3]; 8],
+            px_idx: 0,
+            displayed: [[0; 3]; 8],
+        }
+    }
+
+    pub fn latch_if_idle(&mut self, cycles: u64) {
+        if self.px_idx > 0 && cycles.saturating_sub(self.fall_cyc) >= 800 {
+            for i in 0..self.px_idx.min(8) {
+                self.displayed[i] = self.pending[i];
+            }
+            self.px_idx = 0;
+            self.bit_cnt = 0;
+            self.cur_byte = 0;
+            self.byte_in_px = 0;
+        }
+    }
+
+    pub fn hex_colors(&self) -> Vec<String> {
+        self.displayed
+            .iter()
+            .map(|&[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}"))
+            .collect()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Max7219Link {
+    pub uid: String,
+    pub din_pin: usize,
+    pub clk_pin: usize,
+    pub cs_pin: usize,
+    pub last_clk_high: bool,
+    pub last_cs_high: bool,
+    pub decoder: Max7219Decoder,
+}
+
+impl Max7219Link {
+    pub fn new(uid: String, din_pin: usize, clk_pin: usize, cs_pin: usize) -> Self {
+        Self {
+            uid,
+            din_pin,
+            clk_pin,
+            cs_pin,
+            last_clk_high: false,
+            last_cs_high: true,
+            decoder: Max7219Decoder::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Mfrc522Link {
+    pub uid: String,
+    pub cs_pin: usize,
+    pub rst_pin: Option<usize>,
+    pub state: Mfrc522State,
+}
+
+impl Mfrc522Link {
+    pub fn new(uid: String, cs_pin: usize, rst_pin: Option<usize>) -> Self {
+        Self {
+            uid,
+            cs_pin,
+            rst_pin,
+            state: Mfrc522State::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct StepperLink {
+    pub uid: String,
+    pub pins: [usize; 4],
+    pub last_coil: u8,
+    pub step_pos: i32,
+}
+
+impl StepperLink {
+    pub fn new(uid: String, pins: [usize; 4]) -> Self {
+        Self {
+            uid,
+            pins,
+            last_coil: 0,
+            step_pos: 0,
+        }
+    }
+
+    pub fn angle_deg(&self) -> f32 {
+        // 28BYJ-48 ~64 half-steps per visual rotor revolution (keep crisp visible turn per command)
+        ((self.step_pos as f32) * (360.0 / 64.0)).rem_euclid(360.0)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct EncoderLink {
+    pub uid: String,
+    pub clk_pin: usize,
+    pub dt_pin: usize,
+    pub last_prop_step: i32,
+    pub phase: u8,
+    pub queue: VecDeque<u8>,
+    pub next_edge_cyc: u64,
+}
+
+impl EncoderLink {
+    pub fn new(uid: String, clk_pin: usize, dt_pin: usize, initial_step: i32) -> Self {
+        Self {
+            uid,
+            clk_pin,
+            dt_pin,
+            last_prop_step: initial_step,
+            phase: 0,
+            queue: VecDeque::new(),
+            next_edge_cyc: 0,
+        }
+    }
+
+    pub fn push_delta(&mut self, delta: i32) {
+        if delta == 0 {
+            return;
+        }
+        let dir: i8 = if delta > 0 { 1 } else { -1 };
+        let steps = delta.unsigned_abs().min(20);
+        for _ in 0..steps {
+            // 1 detent = 4 quadrature transitions (0 -> 1 -> 2 -> 3 -> 0)
+            for _ in 0..4 {
+                self.phase = ((self.phase as i8 + dir).rem_euclid(4)) as u8;
+                self.queue.push_back(self.phase);
+            }
+        }
+    }
+
+    pub fn levels(&self) -> (bool, bool) {
+        // Gray code aktif-LOW: 00 -> HH, 01 -> LH, 10 -> LL, 11 -> HL
+        match self.phase & 3 {
+            0 => (true, true),
+            1 => (false, true),
+            2 => (false, false),
+            _ => (true, false),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct WaterTankLink {
+    pub uid: String,
+    pub pump_pin: Option<usize>,
+    pub lvl_pin: Option<usize>,
+    pub level_pct: f32,
+    pub last_prop_level: f32,
+    pub pump_on: bool,
+    pub last_cyc: u64,
+}
+
 pub struct AvrMcu {
     pub kind: McuKind,
     flash: Vec<u16>,
@@ -131,12 +454,40 @@ pub struct AvrMcu {
     twi_pending_status: u8,
     twi_addr: u8,
     twi_is_read: bool,
+    twi_read_byte: u8,
+    twi_last_0x68_target: u8, // 0=none, 1=ds3231, 2=mpu6050
     twi_tx_buf: Vec<u8>,
     pub i2c_transactions: Vec<(u8, Vec<u8>)>,
+    pub has_lcd1602: bool,
+    pub has_lcd2004: bool,
+    pub has_oled_ssd1306: bool,
+    pub has_ds3231: bool,
+    pub has_mpu6050: bool,
+    pub has_bme280: bool,
+    pub has_bh1750: bool,
+    pub has_ina219: bool,
+    pub rtc_ds3231: RtcDs3231State,
+    pub mpu6050: Mpu6050State,
+    pub bme280: Bme280State,
+    pub bh1750: Bh1750State,
+    pub ina219: Ina219State,
     pub pin_last_high: [bool; 70],
     pub pin_rise_cycle: [u64; 70],
     pub pin_last_pulse_us: [f64; 70],
     pub hcsr04_links: Vec<Hcsr04Link>,
+    pub dht11_links: Vec<Dht11Link>,
+    pub tm1637_links: Vec<Tm1637Link>,
+    pub neopixel_links: Vec<NeoPixelLink>,
+    pub led_matrix_links: Vec<Max7219Link>,
+    pub rfid_links: Vec<Mfrc522Link>,
+    pub stepper_links: Vec<StepperLink>,
+    pub encoder_links: Vec<EncoderLink>,
+    pub water_tank_links: Vec<WaterTankLink>,
+    pub ds18b20_links: Vec<Ds18b20Link>,
+    pub tcs3200_links: Vec<Tcs3200Link>,
+    pub gps_links: Vec<GpsNeo6mLink>,
+    pub tft_links: Vec<St7735Link>,
+    pub sd_links: Vec<SdCardLink>,
     adc_countdown: u16,
     sei_delay: bool,
     halted: bool,
@@ -169,12 +520,40 @@ impl AvrMcu {
             twi_pending_status: 0xF8,
             twi_addr: 0,
             twi_is_read: false,
+            twi_read_byte: 0,
+            twi_last_0x68_target: 0,
             twi_tx_buf: Vec::new(),
             i2c_transactions: Vec::new(),
+            has_lcd1602: false,
+            has_lcd2004: false,
+            has_oled_ssd1306: false,
+            has_ds3231: false,
+            has_mpu6050: false,
+            has_bme280: false,
+            has_bh1750: false,
+            has_ina219: false,
+            rtc_ds3231: RtcDs3231State::default(),
+            mpu6050: Mpu6050State::default(),
+            bme280: Bme280State::default(),
+            bh1750: Bh1750State::default(),
+            ina219: Ina219State::default(),
             pin_last_high: [false; 70],
             pin_rise_cycle: [0; 70],
             pin_last_pulse_us: [0.0; 70],
             hcsr04_links: Vec::new(),
+            dht11_links: Vec::new(),
+            tm1637_links: Vec::new(),
+            neopixel_links: Vec::new(),
+            led_matrix_links: Vec::new(),
+            rfid_links: Vec::new(),
+            stepper_links: Vec::new(),
+            encoder_links: Vec::new(),
+            water_tank_links: Vec::new(),
+            ds18b20_links: Vec::new(),
+            tcs3200_links: Vec::new(),
+            gps_links: Vec::new(),
+            tft_links: Vec::new(),
+            sd_links: Vec::new(),
             adc_countdown: 0,
             sei_delay: false,
             halted: false,
@@ -202,6 +581,8 @@ impl AvrMcu {
         self.twi_pending_status = 0xF8;
         self.twi_addr = 0;
         self.twi_is_read = false;
+        self.twi_read_byte = 0;
+        self.twi_last_0x68_target = 0;
         self.twi_tx_buf.clear();
         self.i2c_transactions.clear();
         self.pin_last_high = [false; 70];
@@ -211,6 +592,76 @@ impl AvrMcu {
             h.echo_start_cyc = 0;
             h.echo_end_cyc = 0;
         }
+        for d in &mut self.dht11_links {
+            d.was_out_low = false;
+            d.host_low_start = 0;
+            d.tx_edges.clear();
+            d.tx_idx = 0;
+        }
+        for t in &mut self.tm1637_links {
+            t.last_clk_high = true;
+            t.last_dio_high = true;
+            t.in_frame = false;
+            t.bit_idx = 0;
+            t.cur_byte = 0;
+            t.ack_pending = false;
+            t.ack_low = false;
+            t.decoder.reset();
+        }
+        for n in &mut self.neopixel_links {
+            n.was_high = false;
+            n.rise_cyc = 0;
+            n.fall_cyc = 0;
+            n.cur_byte = 0;
+            n.bit_cnt = 0;
+            n.cur_grb = [0; 3];
+            n.byte_in_px = 0;
+            n.pending = [[0; 3]; 8];
+            n.px_idx = 0;
+            n.displayed = [[0; 3]; 8];
+        }
+        for m in &mut self.led_matrix_links {
+            m.last_clk_high = false;
+            m.last_cs_high = true;
+            m.decoder.reset();
+        }
+        for r in &mut self.rfid_links {
+            r.state.reset();
+        }
+        for s in &mut self.stepper_links {
+            s.last_coil = 0;
+            s.step_pos = 0;
+        }
+        for e in &mut self.encoder_links {
+            e.phase = 0;
+            e.queue.clear();
+            e.next_edge_cyc = 0;
+        }
+        for w in &mut self.water_tank_links {
+            w.pump_on = false;
+            w.last_cyc = 0;
+        }
+        for d in &mut self.ds18b20_links {
+            d.was_out_low = false;
+            d.reset_bus();
+        }
+        for c in &mut self.tcs3200_links {
+            c.out_high = false;
+            c.next_toggle_cyc = 0;
+        }
+        for g in &mut self.gps_links {
+            g.last_emit_cyc = 0;
+            g.last_nmea.clear();
+        }
+        for t in &mut self.tft_links {
+            t.decoder.reset();
+        }
+        for s in &mut self.sd_links {
+            s.state.reset();
+        }
+        self.bme280.reset();
+        self.bh1750.reset();
+        self.ina219.reset();
         self.adc_countdown = 0;
         self.sei_delay = false;
         self.halted = false;
@@ -378,6 +829,302 @@ impl AvrMcu {
                 self.pin_last_high[p] = high;
             }
         }
+
+        // DHT11 single-wire: host menahan OUTPUT LOW >= 800 us lalu melepas ke INPUT
+        for i in 0..self.dht11_links.len() {
+            let data_pin = self.dht11_links[i].data_pin;
+            if let Some((port, bit)) = self.map_arduino_pin(data_pin) {
+                let is_out = (self.data[port.ddr_addr] >> bit) & 1 == 1;
+                let port_high = (self.data[port.port_addr] >> bit) & 1 == 1;
+                let out_low = is_out && !port_high;
+                let d = &mut self.dht11_links[i];
+                if out_low && !d.was_out_low {
+                    d.host_low_start = self.cycles;
+                } else if !out_low && d.was_out_low {
+                    let held = self.cycles.saturating_sub(d.host_low_start);
+                    if held >= 800 * 16 {
+                        d.tx_start_cyc = self.cycles;
+                        d.tx_edges = if d.is_dht22 {
+                            build_dht22_waveform(d.humidity, d.temp_c)
+                        } else {
+                            let hum = d.humidity.round().clamp(20.0, 90.0) as u8;
+                            let temp = d.temp_c.round().clamp(0.0, 50.0) as u8;
+                            build_dht11_waveform(hum, temp)
+                        };
+                        d.tx_idx = 0;
+                    }
+                }
+                d.was_out_low = out_low;
+            }
+        }
+
+        // DS18B20 Dallas 1-Wire: deteksi reset >= 400 us, bit write/read slot
+        for i in 0..self.ds18b20_links.len() {
+            let data_pin = self.ds18b20_links[i].data_pin;
+            let Some((port, bit)) = self.map_arduino_pin(data_pin) else { continue; };
+            let is_out = (self.data[port.ddr_addr] >> bit) & 1 == 1;
+            let port_high = (self.data[port.port_addr] >> bit) & 1 == 1;
+            let out_low = is_out && !port_high;
+            let cyc = self.cycles;
+            let d = &mut self.ds18b20_links[i];
+            if out_low && !d.was_out_low {
+                d.low_start_cyc = cyc;
+                // Jika sedang mengirim scratchpad, siapkan pulsa 0 bila bit saat ini = 0
+                if d.tx_byte_idx < d.tx_bytes.len() {
+                    let b = d.tx_bytes[d.tx_byte_idx];
+                    let bit_val = (b >> d.tx_bit_idx) & 1;
+                    if bit_val == 0 {
+                        d.tx_pulse_end_cyc = cyc + 30 * 16;
+                    } else {
+                        d.tx_pulse_end_cyc = 0;
+                    }
+                    d.tx_bit_idx += 1;
+                    if d.tx_bit_idx >= 8 {
+                        d.tx_bit_idx = 0;
+                        d.tx_byte_idx += 1;
+                    }
+                }
+            } else if !out_low && d.was_out_low {
+                let held = cyc.saturating_sub(d.low_start_cyc);
+                if held >= 400 * 16 {
+                    // Reset pulse -> presence pulse 120 us setelah 60 us
+                    d.reset_bus();
+                    d.presence_end_cyc = cyc + 180 * 16;
+                } else if d.tx_byte_idx >= d.tx_bytes.len() && held >= 16 {
+                    // Slot tulis: LOW < 18 us = '1', >= 18 us = '0'
+                    let bit_in = if held < 18 * 16 { 1u8 } else { 0u8 };
+                    d.rx_byte |= bit_in << d.rx_bits;
+                    d.rx_bits += 1;
+                    if d.rx_bits >= 8 {
+                        let cmd = d.rx_byte;
+                        d.rx_byte = 0;
+                        d.rx_bits = 0;
+                        if cmd == 0xCC {
+                            d.rom_skipped = true;
+                        } else if d.rom_skipped && cmd == 0xBE {
+                            d.tx_bytes = build_ds18b20_scratchpad(d.temp_c).to_vec();
+                            d.tx_byte_idx = 0;
+                            d.tx_bit_idx = 0;
+                        }
+                    }
+                }
+            }
+            d.was_out_low = out_low;
+        }
+
+        // TFT ST7735 hardware reset pin (active LOW)
+        for i in 0..self.tft_links.len() {
+            if let Some(rp) = self.tft_links[i].rst_pin {
+                if let Some((port, bit)) = self.map_arduino_pin(rp) {
+                    let is_out = (self.data[port.ddr_addr] >> bit) & 1 == 1;
+                    let low = is_out && ((self.data[port.port_addr] >> bit) & 1 == 0);
+                    if low {
+                        self.tft_links[i].decoder.reset();
+                    }
+                }
+            }
+        }
+
+        // TM1637 open-drain 2-wire: OUTPUT LOW = 0, INPUT = pulled HIGH
+        for i in 0..self.tm1637_links.len() {
+            let (clk_pin, dio_pin) = (self.tm1637_links[i].clk_pin, self.tm1637_links[i].dio_pin);
+            let (Some((cp, cb)), Some((dp, db))) =
+                (self.map_arduino_pin(clk_pin), self.map_arduino_pin(dio_pin))
+            else {
+                continue;
+            };
+            let clk_out = (self.data[cp.ddr_addr] >> cb) & 1 == 1;
+            let clk_port = (self.data[cp.port_addr] >> cb) & 1 == 1;
+            let clk_high = !clk_out || clk_port;
+
+            let dio_out = (self.data[dp.ddr_addr] >> db) & 1 == 1;
+            let dio_port = (self.data[dp.port_addr] >> db) & 1 == 1;
+            let dio_high = !dio_out || dio_port;
+
+            let t = &mut self.tm1637_links[i];
+            let clk_rise = clk_high && !t.last_clk_high;
+            let clk_fall = !clk_high && t.last_clk_high;
+            let dio_rise = dio_high && !t.last_dio_high;
+            let dio_fall = !dio_high && t.last_dio_high;
+
+            if clk_high && t.last_clk_high {
+                if dio_fall {
+                    t.in_frame = true;
+                    t.bit_idx = 0;
+                    t.cur_byte = 0;
+                    t.ack_pending = false;
+                    t.ack_low = false;
+                } else if dio_rise && t.in_frame && !t.ack_low {
+                    t.in_frame = false;
+                    t.ack_pending = false;
+                    t.ack_low = false;
+                    t.decoder.end_frame();
+                }
+            }
+
+            if t.in_frame {
+                if clk_rise && t.bit_idx < 8 {
+                    if dio_high {
+                        t.cur_byte |= 1 << t.bit_idx;
+                    }
+                    t.bit_idx += 1;
+                    if t.bit_idx == 8 {
+                        t.decoder.push_byte(t.cur_byte);
+                        t.ack_pending = true;
+                    }
+                } else if clk_fall {
+                    if t.bit_idx == 8 && t.ack_pending {
+                        t.ack_low = true;
+                        t.ack_pending = false;
+                        t.bit_idx = 9;
+                    } else if t.bit_idx == 9 {
+                        t.ack_low = false;
+                        t.bit_idx = 0;
+                        t.cur_byte = 0;
+                    }
+                }
+            }
+
+            t.last_clk_high = clk_high;
+            t.last_dio_high = dio_high;
+        }
+
+        // NeoPixel WS2812B 1-wire timing (8 LED GRB MSB-first)
+        for i in 0..self.neopixel_links.len() {
+            let din_pin = self.neopixel_links[i].din_pin;
+            if let Some((port, bit)) = self.map_arduino_pin(din_pin) {
+                let is_out = (self.data[port.ddr_addr] >> bit) & 1 == 1;
+                let high = is_out && ((self.data[port.port_addr] >> bit) & 1 == 1);
+                let n = &mut self.neopixel_links[i];
+                if high && !n.was_high {
+                    if n.px_idx > 0 && self.cycles.saturating_sub(n.fall_cyc) >= 800 {
+                        n.latch_if_idle(self.cycles);
+                    }
+                    n.rise_cyc = self.cycles;
+                } else if !high && n.was_high {
+                    let high_cyc = self.cycles.saturating_sub(n.rise_cyc);
+                    if (1..=40).contains(&high_cyc) {
+                        let bit_val = if high_cyc >= 7 { 1 } else { 0 };
+                        n.cur_byte = (n.cur_byte << 1) | bit_val;
+                        n.bit_cnt += 1;
+                        if n.bit_cnt == 8 {
+                            n.cur_grb[n.byte_in_px as usize] = n.cur_byte;
+                            n.cur_byte = 0;
+                            n.bit_cnt = 0;
+                            n.byte_in_px += 1;
+                            if n.byte_in_px == 3 {
+                                if n.px_idx < 8 {
+                                    // WS2812B mengirim GRB -> simpan RGB
+                                    n.pending[n.px_idx] = [n.cur_grb[1], n.cur_grb[0], n.cur_grb[2]];
+                                }
+                                n.px_idx += 1;
+                                n.byte_in_px = 0;
+                            }
+                        }
+                    }
+                    n.fall_cyc = self.cycles;
+                }
+                n.was_high = high;
+            }
+        }
+
+        // MAX7219 LED Matrix 8x8 (bit-bang 16-bit MSB-first pada DIN/CLK/CS)
+        for i in 0..self.led_matrix_links.len() {
+            let (din_pin, clk_pin, cs_pin) = (
+                self.led_matrix_links[i].din_pin,
+                self.led_matrix_links[i].clk_pin,
+                self.led_matrix_links[i].cs_pin,
+            );
+            let (Some((dp, db)), Some((cp, cb)), Some((sp, sb))) = (
+                self.map_arduino_pin(din_pin),
+                self.map_arduino_pin(clk_pin),
+                self.map_arduino_pin(cs_pin),
+            ) else {
+                continue;
+            };
+            let din_high = (self.data[dp.port_addr] >> db) & 1 == 1;
+            let clk_high = (self.data[cp.port_addr] >> cb) & 1 == 1;
+            let cs_out = (self.data[sp.ddr_addr] >> sb) & 1 == 1;
+            let cs_high = !cs_out || ((self.data[sp.port_addr] >> sb) & 1 == 1);
+            let m = &mut self.led_matrix_links[i];
+            if !cs_high && clk_high && !m.last_clk_high {
+                m.decoder.shift_bit(din_high);
+            }
+            if cs_high && !m.last_cs_high {
+                m.decoder.latch();
+            }
+            m.last_clk_high = clk_high;
+            m.last_cs_high = cs_high;
+        }
+
+        // RFID RC522: reset header SPI saat CS/SDA naik ke HIGH, reset chip saat RST LOW
+        for i in 0..self.rfid_links.len() {
+            let (cs_pin, rst_pin) = (self.rfid_links[i].cs_pin, self.rfid_links[i].rst_pin);
+            if let Some((sp, sb)) = self.map_arduino_pin(cs_pin) {
+                let cs_out = (self.data[sp.ddr_addr] >> sb) & 1 == 1;
+                let cs_high = !cs_out || ((self.data[sp.port_addr] >> sb) & 1 == 1);
+                if cs_high {
+                    self.rfid_links[i].state.cs_high();
+                }
+            }
+            if let Some(rp) = rst_pin {
+                if let Some((rport, rb)) = self.map_arduino_pin(rp) {
+                    let rst_out = (self.data[rport.ddr_addr] >> rb) & 1 == 1;
+                    let rst_high = !rst_out || ((self.data[rport.port_addr] >> rb) & 1 == 1);
+                    if !rst_high {
+                        self.rfid_links[i].state.reset();
+                    }
+                }
+            }
+        }
+
+        // Stepper 28BYJ-48: deteksi urutan fasa 4 koil (IN1..IN4)
+        for i in 0..self.stepper_links.len() {
+            let pins = self.stepper_links[i].pins;
+            let mut coil = 0u8;
+            for (bit_i, &p) in pins.iter().enumerate() {
+                if let Some((port, bit)) = self.map_arduino_pin(p) {
+                    let is_out = (self.data[port.ddr_addr] >> bit) & 1 == 1;
+                    if is_out && ((self.data[port.port_addr] >> bit) & 1 == 1) {
+                        coil |= 1 << bit_i;
+                    }
+                }
+            }
+            let s = &mut self.stepper_links[i];
+            if coil != 0 && coil != s.last_coil {
+                // Urutan full-step 2-koil Arduino Stepper.h (bit0=in1..bit3=in4):
+                // (1,0,1,0)=0b0101 -> (0,1,1,0)=0b0110 -> (0,1,0,1)=0b1010 -> (1,0,0,1)=0b1001
+                const FULL_SEQ: [u8; 4] = [0b0101, 0b0110, 0b1010, 0b1001];
+                // Urutan half-step 28BYJ-48 (ULN2003 / AccelStepper)
+                const HALF_SEQ: [u8; 8] = [0b0001, 0b0011, 0b0010, 0b0110, 0b0100, 0b1100, 0b1000, 0b1001];
+                if FULL_SEQ.contains(&coil) {
+                    if let (Some(prev_i), Some(cur_i)) = (
+                        FULL_SEQ.iter().position(|&v| v == s.last_coil),
+                        FULL_SEQ.iter().position(|&v| v == coil),
+                    ) {
+                        let diff = (cur_i as i32 - prev_i as i32).rem_euclid(4);
+                        let delta = match diff {
+                            1 => 2,
+                            3 => -2,
+                            2 => 4,
+                            _ => 0,
+                        };
+                        s.step_pos += delta;
+                    }
+                    s.last_coil = coil;
+                } else if !FULL_SEQ.contains(&s.last_coil) {
+                    if let (Some(prev_i), Some(cur_i)) = (
+                        HALF_SEQ.iter().position(|&v| v == s.last_coil),
+                        HALF_SEQ.iter().position(|&v| v == coil),
+                    ) {
+                        let diff = (cur_i as i32 - prev_i as i32).rem_euclid(8);
+                        let delta = if diff <= 4 { diff } else { diff - 8 };
+                        s.step_pos += delta;
+                    }
+                    s.last_coil = coil;
+                }
+            }
+        }
         self.record_logic_sample();
     }
 
@@ -531,6 +1278,260 @@ impl AvrMcu {
                 }
             }
         }
+        self.apply_active_peripheral_pins();
+    }
+
+    /// Jaga status pin input yang sedang didorong periferal aktif (HC-SR04, DHT11, TM1637)
+    /// agar tidak tertimpa tegangan pasif SPICE-Lite di batas frame simulasi.
+    fn apply_active_peripheral_pins(&mut self) {
+        if !self.hcsr04_links.is_empty() {
+            for idx in 0..self.hcsr04_links.len() {
+                let (echo_pin, start, end) = {
+                    let h = &self.hcsr04_links[idx];
+                    (h.echo_pin, h.echo_start_cyc, h.echo_end_cyc)
+                };
+                if end > 0 && echo_pin < 70 {
+                    let echo_high = self.cycles >= start && self.cycles < end;
+                    self.external_voltages[echo_pin] = if echo_high { 5.0 } else { 0.0 };
+                    if let Some((port, bit)) = self.map_arduino_pin(echo_pin) {
+                        if ((self.data[port.ddr_addr] >> bit) & 1) == 0 {
+                            if echo_high {
+                                self.data[port.pin_addr] |= 1 << bit;
+                            } else {
+                                self.data[port.pin_addr] &= !(1 << bit);
+                            }
+                        }
+                    }
+                    if self.cycles >= end {
+                        self.hcsr04_links[idx].echo_end_cyc = 0;
+                    }
+                }
+            }
+        }
+
+        if !self.dht11_links.is_empty() {
+            for idx in 0..self.dht11_links.len() {
+                if self.dht11_links[idx].tx_edges.is_empty() {
+                    continue;
+                }
+                let elapsed = self.cycles.saturating_sub(self.dht11_links[idx].tx_start_cyc);
+                let mut cur_idx = self.dht11_links[idx].tx_idx;
+                while cur_idx < self.dht11_links[idx].tx_edges.len()
+                    && elapsed >= self.dht11_links[idx].tx_edges[cur_idx].0
+                {
+                    cur_idx += 1;
+                }
+                self.dht11_links[idx].tx_idx = cur_idx;
+                let data_pin = self.dht11_links[idx].data_pin;
+                if cur_idx > 0 {
+                    let level = self.dht11_links[idx].tx_edges[cur_idx - 1].1;
+                    self.external_voltages[data_pin] = if level { 5.0 } else { 0.0 };
+                    if let Some((port, bit)) = self.map_arduino_pin(data_pin) {
+                        if ((self.data[port.ddr_addr] >> bit) & 1) == 0 {
+                            if level {
+                                self.data[port.pin_addr] |= 1 << bit;
+                            } else {
+                                self.data[port.pin_addr] &= !(1 << bit);
+                            }
+                        }
+                    }
+                }
+                if cur_idx >= self.dht11_links[idx].tx_edges.len() {
+                    self.dht11_links[idx].tx_edges.clear();
+                    self.dht11_links[idx].tx_idx = 0;
+                }
+            }
+        }
+
+        if !self.tm1637_links.is_empty() {
+            for idx in 0..self.tm1637_links.len() {
+                let (dio_pin, ack_low) = (self.tm1637_links[idx].dio_pin, self.tm1637_links[idx].ack_low);
+                if ack_low {
+                    self.external_voltages[dio_pin] = 0.0;
+                    if let Some((port, bit)) = self.map_arduino_pin(dio_pin) {
+                        if ((self.data[port.ddr_addr] >> bit) & 1) == 0 {
+                            self.data[port.pin_addr] &= !(1 << bit);
+                        }
+                    }
+                } else {
+                    self.external_voltages[dio_pin] = 5.0;
+                    if let Some((port, bit)) = self.map_arduino_pin(dio_pin) {
+                        if ((self.data[port.ddr_addr] >> bit) & 1) == 0 {
+                            self.data[port.pin_addr] |= 1 << bit;
+                        }
+                    }
+                }
+            }
+        }
+
+        // DS18B20 presence & read-bit pull-down
+        if !self.ds18b20_links.is_empty() {
+            for idx in 0..self.ds18b20_links.len() {
+                let (data_pin, pull_low) = {
+                    let d = &self.ds18b20_links[idx];
+                    let in_presence = d.presence_end_cyc > 0
+                        && self.cycles >= d.presence_end_cyc.saturating_sub(120 * 16)
+                        && self.cycles < d.presence_end_cyc;
+                    let in_tx0 = d.tx_pulse_end_cyc > 0 && self.cycles < d.tx_pulse_end_cyc;
+                    (d.data_pin, in_presence || in_tx0)
+                };
+                if self.cycles >= self.ds18b20_links[idx].presence_end_cyc {
+                    self.ds18b20_links[idx].presence_end_cyc = 0;
+                }
+                if self.cycles >= self.ds18b20_links[idx].tx_pulse_end_cyc {
+                    self.ds18b20_links[idx].tx_pulse_end_cyc = 0;
+                }
+                self.external_voltages[data_pin] = if pull_low { 0.0 } else { 5.0 };
+                if let Some((port, bit)) = self.map_arduino_pin(data_pin) {
+                    if ((self.data[port.ddr_addr] >> bit) & 1) == 0 {
+                        if pull_low {
+                            self.data[port.pin_addr] &= !(1 << bit);
+                        } else {
+                            self.data[port.pin_addr] |= 1 << bit;
+                        }
+                    }
+                }
+            }
+        }
+
+        // TCS3200: hasilkan gelombang kotak frekuensi sebanding komponen warna R/G/B
+        if !self.tcs3200_links.is_empty() {
+            for idx in 0..self.tcs3200_links.len() {
+                let pin_high = |p_opt: Option<usize>, this: &Self| -> bool {
+                    if let Some(p) = p_opt {
+                        if let Some((port, bit)) = this.map_arduino_pin(p) {
+                            let is_out = (this.data[port.ddr_addr] >> bit) & 1 == 1;
+                            if is_out {
+                                return (this.data[port.port_addr] >> bit) & 1 == 1;
+                            }
+                        }
+                    }
+                    false
+                };
+                let s0 = pin_high(self.tcs3200_links[idx].s0_pin, self);
+                let s1 = pin_high(self.tcs3200_links[idx].s1_pin, self);
+                let s2 = pin_high(self.tcs3200_links[idx].s2_pin, self);
+                let s3 = pin_high(self.tcs3200_links[idx].s3_pin, self);
+                let oe = pin_high(self.tcs3200_links[idx].oe_pin, self);
+                let scale = match (s0, s1) {
+                    (false, false) => 0u64,
+                    (false, true) => 2,
+                    (true, false) => 20,
+                    (true, true) => 100,
+                };
+                let c = &mut self.tcs3200_links[idx];
+                if let Some(out_pin) = c.out_pin {
+                    if oe || scale == 0 {
+                        c.out_high = false;
+                        self.external_voltages[out_pin] = 0.0;
+                    } else {
+                        let ch = match (s2, s3) {
+                            (false, false) => c.r as u32,
+                            (false, true) => c.b as u32,
+                            (true, true) => c.g as u32,
+                            (true, false) => ((c.r as u32 + c.g as u32 + c.b as u32) / 3).min(255),
+                        };
+                        // Frekuensi 1 kHz..100 kHz diskalakan (16 MHz -> setengah periode)
+                        let freq_hz = ((ch.max(8) as u64) * 400 * scale / 100).max(200);
+                        let half_cyc = (8_000_000 / freq_hz).max(80);
+                        if self.cycles >= c.next_toggle_cyc {
+                            c.out_high = !c.out_high;
+                            c.next_toggle_cyc = self.cycles + half_cyc;
+                        }
+                        let high = c.out_high;
+                        self.external_voltages[out_pin] = if high { 5.0 } else { 0.0 };
+                        if let Some((port, bit)) = self.map_arduino_pin(out_pin) {
+                            if ((self.data[port.ddr_addr] >> bit) & 1) == 0 {
+                                if high {
+                                    self.data[port.pin_addr] |= 1 << bit;
+                                } else {
+                                    self.data[port.pin_addr] &= !(1 << bit);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // GPS NEO-6M: kirim kalimat NMEA $GPRMC & $GPGGA tiap 1 detik simulasi
+        if !self.gps_links.is_empty() {
+            let cyc = self.cycles;
+            let mut inject = Vec::new();
+            for g in &mut self.gps_links {
+                if g.last_emit_cyc == 0 || cyc.saturating_sub(g.last_emit_cyc) >= 16_000_000 {
+                    g.last_emit_cyc = cyc;
+                    let (rmc, gga) = build_nmea_pair(g.lat, g.lon, g.sats, cyc / 16_000_000);
+                    g.last_nmea = rmc.trim().to_string();
+                    if g.uart_wired {
+                        inject.push(rmc);
+                        inject.push(gga);
+                    }
+                }
+            }
+            for s in inject {
+                self.push_serial_rx(s.as_bytes());
+            }
+        }
+
+        // Sinkronkan pulsa kuadratur Rotary Encoder (CLK & DT)
+        if !self.encoder_links.is_empty() {
+            for idx in 0..self.encoder_links.len() {
+                let (clk_pin, dt_pin, clk_high, dt_high) = {
+                    let e = &mut self.encoder_links[idx];
+                    if !e.queue.is_empty() && self.cycles >= e.next_edge_cyc {
+                        if let Some(next_ph) = e.queue.pop_front() {
+                            e.phase = next_ph;
+                            e.next_edge_cyc = self.cycles + 32_000; // 2 ms per transisi kuadratur
+                        }
+                    }
+                    let (ch, dh) = e.levels();
+                    (e.clk_pin, e.dt_pin, ch, dh)
+                };
+                for (pin, high) in [(clk_pin, clk_high), (dt_pin, dt_high)] {
+                    self.external_voltages[pin] = if high { 5.0 } else { 0.0 };
+                    if let Some((port, bit)) = self.map_arduino_pin(pin) {
+                        if ((self.data[port.ddr_addr] >> bit) & 1) == 0 {
+                            if high {
+                                self.data[port.pin_addr] |= 1 << bit;
+                            } else {
+                                self.data[port.pin_addr] &= !(1 << bit);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Perbarui level tangki air saat pompa aktif & sinkronkan pin analog LVL
+        if !self.water_tank_links.is_empty() {
+            let now = self.cycles;
+            for idx in 0..self.water_tank_links.len() {
+                let (pump_pin, lvl_pin) = (self.water_tank_links[idx].pump_pin, self.water_tank_links[idx].lvl_pin);
+                let mut pump_on = false;
+                if let Some(pp) = pump_pin {
+                    if let Some((port, bit)) = self.map_arduino_pin(pp) {
+                        let is_out = (self.data[port.ddr_addr] >> bit) & 1 == 1;
+                        pump_on = if is_out {
+                            (self.data[port.port_addr] >> bit) & 1 == 1
+                        } else {
+                            self.external_voltages[pp] >= 2.2
+                        };
+                    }
+                }
+                let w = &mut self.water_tank_links[idx];
+                let dt_s = now.saturating_sub(w.last_cyc) as f32 / 16_000_000.0;
+                w.last_cyc = now;
+                w.pump_on = pump_on;
+                if pump_on && dt_s > 0.0 && dt_s < 1.0 {
+                    w.level_pct = (w.level_pct + dt_s * 12.0).clamp(0.0, 100.0);
+                }
+                if let Some(lp) = lvl_pin {
+                    let v = (w.level_pct / 100.0) * 5.0;
+                    self.set_external_pin_voltage(lp, v);
+                }
+            }
+        }
     }
 
     /// Jalankan tepat 1 instruksi CPU (atau layani 1 interupsi) untuk mode Debug Step.
@@ -614,32 +1615,6 @@ impl AvrMcu {
             }
         }
 
-        // Sinkronkan pin ECHO HC-SR04 terhadap siklus saat ini
-        if !self.hcsr04_links.is_empty() {
-            for idx in 0..self.hcsr04_links.len() {
-                let (echo_pin, start, end) = {
-                    let h = &self.hcsr04_links[idx];
-                    (h.echo_pin, h.echo_start_cyc, h.echo_end_cyc)
-                };
-                if end > 0 && echo_pin < 70 {
-                    let echo_high = self.cycles >= start && self.cycles < end;
-                    self.external_voltages[echo_pin] = if echo_high { 5.0 } else { 0.0 };
-                    if let Some((port, bit)) = self.map_arduino_pin(echo_pin) {
-                        if ((self.data[port.ddr_addr] >> bit) & 1) == 0 {
-                            if echo_high {
-                                self.data[port.pin_addr] |= 1 << bit;
-                            } else {
-                                self.data[port.pin_addr] &= !(1 << bit);
-                            }
-                        }
-                    }
-                    if self.cycles >= end {
-                        self.hcsr04_links[idx].echo_end_cyc = 0;
-                    }
-                }
-            }
-        }
-
         // Timer1 prescaler & compare match A (digunakan Servo.h)
         let cs1 = self.data[TCCR1B] & 0x07;
         let prescale1: u32 = match cs1 {
@@ -672,14 +1647,16 @@ impl AvrMcu {
             }
         }
 
+        self.apply_active_peripheral_pins();
+
         // TWI / I2C countdown
         if self.twi_countdown > 0 {
             let cyc16 = cyc.min(self.twi_countdown as u32) as u16;
             self.twi_countdown -= cyc16;
             if self.twi_countdown == 0 {
                 self.data[TWSR] = (self.data[TWSR] & 0x03) | self.twi_pending_status;
-                if self.twi_is_read && self.twi_pending_status == 0x50 {
-                    self.data[TWDR] = 0x00;
+                if self.twi_is_read && (self.twi_pending_status == 0x50 || self.twi_pending_status == 0x58) {
+                    self.data[TWDR] = self.twi_read_byte;
                 }
                 self.data[TWCR] |= 0x80; // set TWINT
             }
@@ -852,25 +1829,13 @@ impl AvrMcu {
                 self.data[TWCR] = val & !0x80 & !0x10;
                 if twen && twint {
                     if twsto {
-                        if !self.twi_tx_buf.is_empty() && self.i2c_transactions.len() < 256 {
-                            let buf = std::mem::take(&mut self.twi_tx_buf);
-                            let preview: Vec<String> = buf.iter().take(4).map(|b| format!("0x{b:02X}")).collect();
-                            let more = if buf.len() > 4 { format!(" (+{}B)", buf.len() - 4) } else { String::new() };
-                            self.record_proto("I2C", format!("0x{:02X} W [{}]{}", self.twi_addr, preview.join(" "), more));
-                            self.i2c_transactions.push((self.twi_addr, buf));
-                        }
+                        self.flush_twi_tx();
                         self.twi_is_read = false;
                         self.twi_countdown = 0;
                         self.data[TWSR] = (self.data[TWSR] & 0x03) | 0xF8;
                     } else if twsta {
                         // START / repeated START
-                        if !self.twi_tx_buf.is_empty() && self.i2c_transactions.len() < 256 {
-                            let buf = std::mem::take(&mut self.twi_tx_buf);
-                            let preview: Vec<String> = buf.iter().take(4).map(|b| format!("0x{b:02X}")).collect();
-                            let more = if buf.len() > 4 { format!(" (+{}B)", buf.len() - 4) } else { String::new() };
-                            self.record_proto("I2C", format!("0x{:02X} W [{}]{}", self.twi_addr, preview.join(" "), more));
-                            self.i2c_transactions.push((self.twi_addr, buf));
-                        }
+                        self.flush_twi_tx();
                         let st = self.data[TWSR] & 0xF8;
                         self.twi_pending_status = if st == 0x18 || st == 0x28 || st == 0x40 || st == 0x50 {
                             0x10
@@ -889,7 +1854,7 @@ impl AvrMcu {
                             self.twi_countdown = 24;
                         } else if self.twi_is_read {
                             let twea = (val & 0x40) != 0;
-                            self.data[TWDR] = 0x00;
+                            self.twi_read_byte = self.read_i2c_slave_byte();
                             self.twi_pending_status = if twea { 0x50 } else { 0x58 };
                             self.twi_countdown = 24;
                         } else {
@@ -910,7 +1875,46 @@ impl AvrMcu {
                 self.data[UCSR0A] = (self.data[UCSR0A] & 0xFC) | (val & 0x03);
             }
             SPDR => {
-                self.data[SPDR] = val;
+                let mut rx = 0x00u8;
+                // Jika CS/SDA salah satu modul RFID RC522 sedang LOW, layani byte SPI
+                for i in 0..self.rfid_links.len() {
+                    let cs_pin = self.rfid_links[i].cs_pin;
+                    if let Some((sp, sb)) = self.map_arduino_pin(cs_pin) {
+                        let cs_out = (self.data[sp.ddr_addr] >> sb) & 1 == 1;
+                        let cs_low = cs_out && ((self.data[sp.port_addr] >> sb) & 1 == 0);
+                        if cs_low {
+                            rx = self.rfid_links[i].state.spi_byte(val);
+                            break;
+                        }
+                    }
+                }
+                for i in 0..self.sd_links.len() {
+                    let cs_pin = self.sd_links[i].cs_pin;
+                    if let Some((sp, sb)) = self.map_arduino_pin(cs_pin) {
+                        let cs_out = (self.data[sp.ddr_addr] >> sb) & 1 == 1;
+                        let cs_low = cs_out && ((self.data[sp.port_addr] >> sb) & 1 == 0);
+                        if cs_low {
+                            rx = self.sd_links[i].state.spi_byte(val);
+                            break;
+                        }
+                    }
+                }
+                for i in 0..self.tft_links.len() {
+                    let (cs_pin, dc_pin) = (self.tft_links[i].cs_pin, self.tft_links[i].dc_pin);
+                    if let Some((sp, sb)) = self.map_arduino_pin(cs_pin) {
+                        let cs_out = (self.data[sp.ddr_addr] >> sb) & 1 == 1;
+                        let cs_low = cs_out && ((self.data[sp.port_addr] >> sb) & 1 == 0);
+                        if cs_low {
+                            let is_data = if let Some((dp, db)) = self.map_arduino_pin(dc_pin) {
+                                ((self.data[dp.port_addr] >> db) & 1) == 1
+                            } else {
+                                true
+                            };
+                            self.tft_links[i].decoder.write_spi(val, is_data);
+                        }
+                    }
+                }
+                self.data[SPDR] = rx;
                 self.data[SPSR] |= 0x80; // SPIF selesai instan agar polling SPI tidak macet
                 self.synthesize_spi_wave(val);
                 self.record_proto("SPI", format!("TX 0x{val:02X}"));
@@ -941,14 +1945,75 @@ impl AvrMcu {
             }
             _ => {
                 self.data[addr] = val;
-                // Pantau tepi naik/turun pin output (Servo & HC-SR04 TRIG)
+                // Pantau tepi naik/turun pin output & open-drain (Servo, HC-SR04, DHT11, TM1637, NeoPixel)
                 for p in ports {
-                    if addr == p.port_addr {
+                    if addr == p.port_addr || addr == p.ddr_addr {
                         self.track_pin_edges();
                         break;
                     }
                 }
             }
+        }
+    }
+
+    fn flush_twi_tx(&mut self) {
+        if self.twi_tx_buf.is_empty() {
+            return;
+        }
+        let buf = std::mem::take(&mut self.twi_tx_buf);
+        let preview: Vec<String> = buf.iter().take(4).map(|b| format!("0x{b:02X}")).collect();
+        let more = if buf.len() > 4 { format!(" (+{}B)", buf.len() - 4) } else { String::new() };
+        self.record_proto("I2C", format!("0x{:02X} W [{}]{}", self.twi_addr, preview.join(" "), more));
+        if self.twi_addr == 0x68 {
+            if self.has_ds3231 && !self.has_mpu6050 {
+                self.twi_last_0x68_target = 1;
+                self.rtc_ds3231.write_transaction(&buf, self.cycles);
+            } else if self.has_mpu6050 && !self.has_ds3231 {
+                self.twi_last_0x68_target = 2;
+                self.mpu6050.write_transaction(&buf);
+            } else if self.has_ds3231 && self.has_mpu6050 {
+                if buf[0] <= 0x12 {
+                    self.twi_last_0x68_target = 1;
+                    self.rtc_ds3231.write_transaction(&buf, self.cycles);
+                } else {
+                    self.twi_last_0x68_target = 2;
+                    self.mpu6050.write_transaction(&buf);
+                }
+            }
+        } else if self.twi_addr == 0x69 && self.has_mpu6050 {
+            self.mpu6050.write_transaction(&buf);
+        } else if (self.twi_addr == 0x76 || self.twi_addr == 0x77) && self.has_bme280 {
+            self.bme280.write_transaction(&buf);
+        } else if (self.twi_addr == 0x23 || self.twi_addr == 0x5C) && self.has_bh1750 {
+            self.bh1750.write_transaction(&buf);
+        } else if self.twi_addr == 0x40 && self.has_ina219 {
+            self.ina219.write_transaction(&buf);
+        }
+        if self.i2c_transactions.len() < 256 {
+            self.i2c_transactions.push((self.twi_addr, buf));
+        }
+    }
+
+    fn read_i2c_slave_byte(&mut self) -> u8 {
+        match self.twi_addr {
+            0x68 => {
+                if self.twi_last_0x68_target == 2 && self.has_mpu6050 {
+                    self.mpu6050.read_next_reg()
+                } else if self.twi_last_0x68_target == 1 && self.has_ds3231 {
+                    self.rtc_ds3231.read_next_reg(self.cycles)
+                } else if self.has_ds3231 {
+                    self.rtc_ds3231.read_next_reg(self.cycles)
+                } else if self.has_mpu6050 {
+                    self.mpu6050.read_next_reg()
+                } else {
+                    0x00
+                }
+            }
+            0x69 if self.has_mpu6050 => self.mpu6050.read_next_reg(),
+            0x76 | 0x77 if self.has_bme280 => self.bme280.read_next_reg(),
+            0x23 | 0x5C if self.has_bh1750 => self.bh1750.read_next_byte(),
+            0x40 if self.has_ina219 => self.ina219.read_next_byte(),
+            _ => 0x00,
         }
     }
 
@@ -1689,5 +2754,36 @@ impl AvrMcu {
         } else {
             (word >> 8) as u8
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refresh_input_pins_preserves_active_dht11_low_pulse() {
+        let mut mcu = AvrMcu::new(McuKind::Atmega328p, vec![0; 128]);
+        // Setel D3 (PD3) ke mode INPUT_PULLUP dan siapkan pulsa LOW aktif DHT11
+        mcu.data[0x2A] &= !(1 << 3); // DDRD bit 3 = 0 (INPUT)
+        mcu.data[0x2B] |= 1 << 3; // PORTD bit 3 = 1 (PULLUP)
+        mcu.dht11_links.push(Dht11Link {
+            is_dht22: false,
+            uid: "dht-1".to_string(),
+            data_pin: 3,
+            temp_c: 42.0,
+            humidity: 85.0,
+            host_low_start: 0,
+            was_out_low: false,
+            tx_start_cyc: 0,
+            tx_edges: build_dht11_waveform(85, 42),
+            tx_idx: 0,
+        });
+        mcu.cycles = 50 * 16; // tepat di tengah pulsa respons LOW 80 us (30..110 us)
+        // Simulasikan SPICE menulis tegangan pullup pasif 5V lalu refresh_input_pins()
+        mcu.set_external_pin_voltage(3, 5.0);
+        mcu.refresh_input_pins();
+        assert_eq!(mcu.external_voltages[3], 0.0);
+        assert_eq!(mcu.data[0x29] & (1 << 3), 0); // PIND bit 3 wajib tetap LOW
     }
 }

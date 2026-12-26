@@ -11,6 +11,14 @@ const SIMULATED_HEADERS = new Set([
   'Adafruit_GFX.h',
   'Adafruit_SSD1306.h',
   'Keypad.h',
+  'DHT.h',
+  'TM1637Display.h',
+  'RTClib.h',
+  'Adafruit_NeoPixel.h',
+  'MPU6050.h',
+  'LedControl.h',
+  'MFRC522.h',
+  'Stepper.h',
 ]);
 
 export function isSimulatedLibrary(headerName: string): boolean {

@@ -244,10 +244,20 @@ export function parseProjectFile(raw: string): KanvasProject {
   ) {
     throw new Error('Format berkas .kanvas.json tidak valid.');
   }
-  const board =
-    data.board === 'arduino:avr:nano' || data.board === 'arduino:avr:mega'
-      ? data.board
-      : 'arduino:avr:uno';
+  const allowedBoards: KanvasProject['board'][] = [
+    'arduino:avr:uno',
+    'arduino:avr:nano',
+    'arduino:avr:mega',
+    'esp8266:esp8266:nodemcuv2',
+    'esp8266:esp8266:d1_mini',
+    'esp32:esp32:esp32',
+    'esp32:esp32:esp32cam',
+    'rp2040:rp2040:rpipico',
+    'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8',
+  ];
+  const board = allowedBoards.includes(data.board as KanvasProject['board'])
+    ? (data.board as KanvasProject['board'])
+    : 'arduino:avr:uno';
   return {
     schemaVersion: 1,
     id: createId('proj'),

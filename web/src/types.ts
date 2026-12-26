@@ -61,7 +61,16 @@ export interface KanvasProject {
   schemaVersion: 1;
   id: string;
   title: string;
-  board: 'arduino:avr:uno' | 'arduino:avr:nano' | 'arduino:avr:mega';
+  board:
+    | 'arduino:avr:uno'
+    | 'arduino:avr:nano'
+    | 'arduino:avr:mega'
+    | 'esp8266:esp8266:nodemcuv2'
+    | 'esp8266:esp8266:d1_mini'
+    | 'esp32:esp32:esp32'
+    | 'esp32:esp32:esp32cam'
+    | 'rp2040:rp2040:rpipico'
+    | 'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8';
   sketch: string;
   libraries: string[];
   circuit: {
@@ -212,10 +221,54 @@ export interface LcdOutput {
   backlight: boolean;
 }
 
+export interface Lcd2004Output {
+  lines: [string, string, string, string];
+  backlight: boolean;
+}
+
+export interface GpsOutput {
+  lat: number;
+  lon: number;
+  sats: number;
+  fix: boolean;
+  lastNmea: string;
+}
+
+export interface St7735Output {
+  on: boolean;
+  inverted: boolean;
+  rev: number;
+  fbRgb332B64: string;
+}
+
+export interface SdCardOutput {
+  inserted: boolean;
+  initialized: boolean;
+  ops: number;
+}
+
 export interface OledOutput {
   on: boolean;
   inverted: boolean;
   fbBase64: string;
+}
+
+export interface Tm1637Output {
+  digits: [number, number, number, number];
+  on: boolean;
+  brightness: number;
+}
+
+export interface MatrixOutput {
+  rows: number[];
+  intensity: number;
+  on: boolean;
+}
+
+export interface RfidOutput {
+  cardPresent: boolean;
+  uidHex: string;
+  activeReads: number;
 }
 
 export interface SimSnapshot {
@@ -234,6 +287,29 @@ export interface SimSnapshot {
   servoAngles?: Record<string, number>;
   lcdDisplays?: Record<string, LcdOutput>;
   oledDisplays?: Record<string, OledOutput>;
+  tm1637Displays?: Record<string, Tm1637Output>;
+  neopixels?: Record<string, string[]>;
+  dhtReadings?: Record<string, [number, number]>;
+  rtcTimes?: Record<string, string>;
+  mpuStates?: Record<string, [number, number]>;
+  ledMatrices?: Record<string, MatrixOutput>;
+  rfidStates?: Record<string, RfidOutput>;
+  stepperAngles?: Record<string, [number, number]>;
+  robotArms?: Record<string, [number, number, number]>;
+  l298nStates?: Record<string, [number, number]>;
+  conveyorStates?: Record<string, number>;
+  waterTanks?: Record<string, [number, number]>;
+  relay4States?: Record<string, [boolean, boolean, boolean, boolean]>;
+  lcd2004Displays?: Record<string, Lcd2004Output>;
+  lm2596Volts?: Record<string, number>;
+  bme280Readings?: Record<string, [number, number, number]>;
+  bh1750Lux?: Record<string, number>;
+  ina219Readings?: Record<string, [number, number]>;
+  ds18b20Temps?: Record<string, number>;
+  tcs3200Colors?: Record<string, [number, number, number]>;
+  gpsStates?: Record<string, GpsOutput>;
+  tftDisplays?: Record<string, St7735Output>;
+  sdStates?: Record<string, SdCardOutput>;
   warnings: string[];
   hitBreakpoint?: number | null;
 }

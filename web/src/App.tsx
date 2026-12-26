@@ -629,21 +629,34 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Sinkronkan perubahan rangkaian (kabel/komponen/properti) ke mesin WASM yang aktif
+  // Hindari rebuild Netlist penuh saat hanya properti slider/saklar yang berubah;
+  // perubahan properti dikirim langsung lewat set_component_prop.
+  const structuralCircuitKey = useMemo(
+    () =>
+      JSON.stringify({
+        c: project.circuit.components.map((c) => [c.uid, c.typeId]),
+        w: project.circuit.wires.map((w) => [w.id, w.from.uid, w.from.pin, w.to.uid, w.to.pin]),
+      }),
+    [project.circuit.components, project.circuit.wires],
+  );
+  const latestCircuitRef = useRef(project.circuit);
+  latestCircuitRef.current = project.circuit;
+
+  // Sinkronkan perubahan struktur rangkaian (tambah/hapus komponen atau kabel) ke WASM
   useEffect(() => {
     const engine = engineRef.current;
     if (!simRunning || !engine) return;
     try {
       engine.update_circuit(
         JSON.stringify({
-          components: project.circuit.components,
-          wires: project.circuit.wires,
+          components: latestCircuitRef.current.components,
+          wires: latestCircuitRef.current.wires,
         }),
       );
     } catch {
       // Abaikan jika rangkaian sedang transisi
     }
-  }, [simRunning, project.circuit.components, project.circuit.wires]);
+  }, [simRunning, structuralCircuitKey]);
 
   const catalogMap = useMemo(() => {
     const m = new Map<string, CatalogComponent>();
@@ -699,7 +712,7 @@ export const App: React.FC = () => {
     try {
       const res = await compileSketch(project.board, project.sketch);
       setCompileResult(res);
-      if (res.ok && res.hex) {
+      if (res.ok && (res.hex || res.binBase64)) {
         setCompiledKey(key);
       }
       if (window.innerWidth < 640) {
@@ -836,6 +849,11 @@ export const App: React.FC = () => {
   }
 
   async function startSimulation(startPaused: boolean) {
+    if (!project.board.startsWith('arduino:avr:')) {
+      setOutputTab('compiler');
+      setToast('Simulasi WASM hanya mendukung AVR (UNO/Nano/Mega). Board ini mendukung Compile & unduh firmware (.bin/.uf2).');
+      return;
+    }
     setSimStarting(true);
     try {
       const currentKey = `${project.board}::${project.sketch}`;
@@ -860,6 +878,8 @@ export const App: React.FC = () => {
         wires: project.circuit.wires,
       });
       const engine = new SimEngine(project.board, hexToRun, circuitJson);
+      const localUnixSecs = Math.floor(Date.now() / 1000) - new Date().getTimezoneOffset() * 60;
+      engine.set_rtc_epoch(localUnixSecs);
       if (breakpointsRef.current.length > 0) {
         engine.set_breakpoints(JSON.stringify(breakpointsRef.current));
       }
@@ -969,6 +989,9 @@ export const App: React.FC = () => {
     try {
       if (usbConnected) {
         await handleDisconnectUsb();
+      }
+      if (!project.board.startsWith('arduino:avr:')) {
+        throw new Error('Flash USB otomatis (STK500) hanya untuk Arduino AVR (UNO/Nano). Untuk board ini, unduh berkas firmware (.bin/.uf2) lalu flash secara manual.');
       }
       const currentKey = `${project.board}::${project.sketch}`;
       let hexToFlash =
@@ -1313,12 +1336,25 @@ export const App: React.FC = () => {
   }
 
   function downloadHex() {
-    if (!compileResult?.hex) return;
-    const blob = new Blob([compileResult.hex], { type: 'text/plain' });
+    const base = project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'sketch';
+    let blob: Blob;
+    let ext: string;
+    if (compileResult?.hex) {
+      blob = new Blob([compileResult.hex], { type: 'text/plain' });
+      ext = 'hex';
+    } else if (compileResult?.binBase64) {
+      const binStr = atob(compileResult.binBase64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i += 1) bytes[i] = binStr.charCodeAt(i);
+      blob = new Blob([bytes], { type: 'application/octet-stream' });
+      ext = compileResult.board.startsWith('rp2040:') ? 'uf2' : 'bin';
+    } else {
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'sketch'}.hex`;
+    a.download = `${base}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -1453,6 +1489,12 @@ export const App: React.FC = () => {
               <option value="arduino:avr:uno">Arduino UNO</option>
               <option value="arduino:avr:nano">Arduino Nano</option>
               <option value="arduino:avr:mega">Arduino Mega 2560</option>
+              <option value="esp8266:esp8266:nodemcuv2">NodeMCU ESP8266</option>
+              <option value="esp8266:esp8266:d1_mini">Wemos D1 Mini</option>
+              <option value="esp32:esp32:esp32">ESP32 DevKit V1</option>
+              <option value="esp32:esp32:esp32cam">ESP32-CAM</option>
+              <option value="rp2040:rp2040:rpipico">Raspberry Pi Pico</option>
+              <option value="STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8">STM32 Blue Pill</option>
             </select>
           </div>
           <button
@@ -2309,7 +2351,10 @@ export const App: React.FC = () => {
           }
         }}
         onExportZip={() => {
-          const currentKey = `${project.board}::${project.sketch}`;
+          if (project.board.startsWith('esp8266:')) {
+        throw new Error('Flash USB otomatis (STK500) hanya untuk Arduino AVR (UNO/Nano). Untuk NodeMCU, unduh berkas .bin lalu flash via esptool.');
+      }
+      const currentKey = `${project.board}::${project.sketch}`;
           const activeHex =
             customHex?.hex ??
             (compiledKey === currentKey && compileResult?.ok ? compileResult.hex : null);

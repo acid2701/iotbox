@@ -511,7 +511,21 @@ export const ClassesPage: React.FC<ClassesPageProps> = ({
                                 <span className="admin-muted mono-num">/p/{p.projectSlug} · {p.addedByName}</span>
                               </div>
                             </td>
-                            <td className="admin-nowrap">{p.board.replace('arduino:avr:', '').toUpperCase()}</td>
+                            <td className="admin-nowrap">
+                              {p.board === 'esp8266:esp8266:nodemcuv2'
+                                ? 'NODEMCU'
+                                : p.board === 'esp8266:esp8266:d1_mini'
+                                  ? 'D1 MINI'
+                                  : p.board === 'esp32:esp32:esp32'
+                                    ? 'ESP32'
+                                    : p.board === 'esp32:esp32:esp32cam'
+                                      ? 'ESP32-CAM'
+                                      : p.board === 'rp2040:rp2040:rpipico'
+                                        ? 'PICO'
+                                        : p.board.startsWith('STMicroelectronics:')
+                                          ? 'STM32'
+                                          : p.board.replace('arduino:avr:', '').toUpperCase()}
+                            </td>
                             <td className="admin-detail-cell">{p.note || '-'}</td>
                             <td>
                               <div className="admin-row-actions">

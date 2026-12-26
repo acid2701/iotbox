@@ -109,18 +109,34 @@ export const ComponentDetailPreview: React.FC<DetailPreviewProps> = ({
             >
               <circle r={isActive ? 6.5 : 4.2} fill={isActive ? 'var(--accent)' : pinFill(pin.kind)} stroke="#0b0f17" strokeWidth={1.2} />
               {pin.label && (
-                <text
-                  x={0}
-                  y={py < h * 0.25 ? 12 : py > h * 0.75 ? -9 : -8}
-                  textAnchor="middle"
-                  fontSize={8.5}
-                  fontWeight={isActive ? 700 : 500}
-                  fontFamily="JetBrains Mono, ui-monospace, monospace"
-                  fill="var(--canvas-pin-label)"
-                  pointerEvents="none"
-                >
-                  {pin.label}
-                </text>
+                spec.id === 'RPI_4' ? (
+                  <text
+                    x={0}
+                    y={0}
+                    textAnchor={py < 20 ? 'start' : 'end'}
+                    transform={py < 20 ? 'translate(3,-8) rotate(-90)' : 'translate(3,9) rotate(-90)'}
+                    fontSize={8}
+                    fontWeight={isActive ? 700 : 500}
+                    fontFamily="JetBrains Mono, ui-monospace, monospace"
+                    fill="var(--canvas-pin-label)"
+                    pointerEvents="none"
+                  >
+                    {pin.label}
+                  </text>
+                ) : (
+                  <text
+                    x={0}
+                    y={py < h * 0.25 ? 12 : py > h * 0.75 ? -9 : -8}
+                    textAnchor="middle"
+                    fontSize={8.5}
+                    fontWeight={isActive ? 700 : 500}
+                    fontFamily="JetBrains Mono, ui-monospace, monospace"
+                    fill="var(--canvas-pin-label)"
+                    pointerEvents="none"
+                  >
+                    {pin.label}
+                  </text>
+                )
               )}
             </g>
           );
@@ -188,7 +204,8 @@ export const ComponentNode: React.FC<Props> = ({
           h,
           ledColor,
           false,
-          spec.id === 'BARRIER_GATE' && typeof simState?.servoAngles?.[placed.uid] === 'number',
+          (spec.id === 'BARRIER_GATE' && typeof simState?.servoAngles?.[placed.uid] === 'number') ||
+            (spec.id === 'ROBOT_ARM' && Array.isArray(simState?.robotArms?.[placed.uid])),
         )}
         {renderInteractiveAndSimOverlay(spec, placed, w, h, ledColor, simState ?? null, Boolean(readOnly), onInteractProp)}
       </g>
@@ -224,17 +241,32 @@ export const ComponentNode: React.FC<Props> = ({
               strokeWidth={isBreadboard ? 0.6 : 1.2}
             />
             {!isBreadboard && pin.label && (
-              <text
-                x={0}
-                y={py < h * 0.25 ? 12 : py > h * 0.75 ? -9 : -8}
-                textAnchor="middle"
-                fontSize={9}
-                fontFamily="JetBrains Mono, ui-monospace, monospace"
-                fill="var(--canvas-pin-label)"
-                pointerEvents="none"
-              >
-                {pin.label}
-              </text>
+              spec.id === 'RPI_4' ? (
+                <text
+                  x={0}
+                  y={0}
+                  textAnchor={py < 20 ? 'start' : 'end'}
+                  transform={py < 20 ? 'translate(3,-8) rotate(-90)' : 'translate(3,9) rotate(-90)'}
+                  fontSize={8}
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fill="var(--canvas-pin-label)"
+                  pointerEvents="none"
+                >
+                  {pin.label}
+                </text>
+              ) : (
+                <text
+                  x={0}
+                  y={py < h * 0.25 ? 12 : py > h * 0.75 ? -9 : -8}
+                  textAnchor="middle"
+                  fontSize={9}
+                  fontFamily="JetBrains Mono, ui-monospace, monospace"
+                  fill="var(--canvas-pin-label)"
+                  pointerEvents="none"
+                >
+                  {pin.label}
+                </text>
+              )
             )}
           </g>
         );
@@ -594,6 +626,342 @@ function renderInteractiveAndSimOverlay(
     return <circle cx={w * 0.72} cy={h * 0.5} r={5} fill="#22c55e" stroke="#bbf7d0" strokeWidth={1.2} pointerEvents="none" />;
   }
 
+  if (id === 'TM1637') {
+    const tm = simState?.tm1637Displays?.[placed.uid];
+    if (!tm) return null;
+    const opacity = tm.on ? 0.35 + (tm.brightness / 7) * 0.65 : 0.12;
+    const colonOn = tm.on && (tm.digits[1] & 0x80) !== 0;
+    const segW = w * 0.12;
+    const segH = h * 0.24;
+    return (
+      <g pointerEvents="none">
+        <rect x={w * 0.08} y={h * 0.14} width={w * 0.84} height={h * 0.72} rx={4} fill="#09090b" stroke="#3f3f46" strokeWidth={1.2} />
+        {[0, 1, 2, 3].map((d) => {
+          const bits = tm.on ? tm.digits[d] : 0;
+          const x = w * (0.14 + d * 0.19);
+          const y = h * 0.25;
+          const on = (m: number) => (bits & m) !== 0;
+          const col = (m: number) => (on(m) ? '#ef4444' : '#27171a');
+          const op = (m: number) => (on(m) ? opacity : 0.6);
+          return (
+            <g key={d} strokeWidth={3} strokeLinecap="round">
+              <line x1={x + 2} y1={y} x2={x + segW - 2} y2={y} stroke={col(0x01)} strokeOpacity={op(0x01)} />
+              <line x1={x + segW} y1={y + 2} x2={x + segW} y2={y + segH - 1} stroke={col(0x02)} strokeOpacity={op(0x02)} />
+              <line x1={x + segW} y1={y + segH + 2} x2={x + segW} y2={y + segH * 2 - 2} stroke={col(0x04)} strokeOpacity={op(0x04)} />
+              <line x1={x + 2} y1={y + segH * 2} x2={x + segW - 2} y2={y + segH * 2} stroke={col(0x08)} strokeOpacity={op(0x08)} />
+              <line x1={x} y1={y + segH + 2} x2={x} y2={y + segH * 2 - 2} stroke={col(0x10)} strokeOpacity={op(0x10)} />
+              <line x1={x} y1={y + 2} x2={x} y2={y + segH - 1} stroke={col(0x20)} strokeOpacity={op(0x20)} />
+              <line x1={x + 2} y1={y + segH} x2={x + segW - 2} y2={y + segH} stroke={col(0x40)} strokeOpacity={op(0x40)} />
+            </g>
+          );
+        })}
+        <circle cx={w * 0.49} cy={h * 0.41} r={2.2} fill={colonOn ? '#ef4444' : '#27171a'} fillOpacity={colonOn ? opacity : 0.6} />
+        <circle cx={w * 0.49} cy={h * 0.59} r={2.2} fill={colonOn ? '#ef4444' : '#27171a'} fillOpacity={colonOn ? opacity : 0.6} />
+      </g>
+    );
+  }
+
+  if (id === 'NEOPIXEL_STRIP') {
+    const leds = simState?.neopixels?.[placed.uid];
+    if (!leds) return null;
+    const count = Math.min(8, leds.length);
+    return (
+      <g pointerEvents="none">
+        <rect x={0} y={h * 0.12} width={w} height={h * 0.76} rx={4} fill="#18181b" stroke="#52525b" strokeWidth={1.4} />
+        {Array.from({ length: count }).map((_, i) => {
+          const hex = leds[i] || '#000000';
+          const lit = hex.toLowerCase() !== '#000000';
+          const step = w * 0.88 / count;
+          const lx = w * 0.06 + i * step + step * 0.15;
+          const lw = Math.max(6, step * 0.7);
+          return (
+            <g key={i}>
+              <rect x={lx} y={h * 0.24} width={lw} height={h * 0.52} rx={2} fill="#27272a" stroke={lit ? hex : '#52525b'} strokeWidth={lit ? 1.4 : 0.9} />
+              <circle cx={lx + lw / 2} cy={h * 0.5} r={Math.min(lw, h * 0.4) * 0.42} fill={lit ? hex : '#09090b'} />
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
+
+  if (id === 'DHT11') {
+    const reading = simState?.dhtReadings?.[placed.uid];
+    const temp = Math.round(reading ? reading[0] : Number(placed.props.temperature ?? 27));
+    const hum = Math.round(reading ? reading[1] : Number(placed.props.humidity ?? 60));
+    return (
+      <g pointerEvents="none">
+        <rect x={w * 0.06} y={h * 0.74} width={w * 0.88} height={h * 0.17} rx={3} fill="#0c4a6e" stroke="#38bdf8" strokeWidth={0.9} />
+        <text x={w / 2} y={h * 0.855} textAnchor="middle" fontSize={8} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill="#e0f2fe">
+          {temp}° {hum}%
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'RTC_DS3231') {
+    const hms = simState?.rtcTimes?.[placed.uid];
+    if (!hms) return null;
+    return (
+      <g pointerEvents="none">
+        <rect x={w * 0.08} y={h * 0.68} width={w * 0.84} height={h * 0.26} rx={3} fill="#0f172a" stroke="#60a5fa" strokeWidth={1} />
+        <text x={w / 2} y={h * 0.855} textAnchor="middle" fontSize={10.5} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill="#93c5fd">
+          {hms}
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'MPU6050') {
+    const mpu = simState?.mpuStates?.[placed.uid];
+    const pitch = Math.round(mpu ? mpu[0] : Number(placed.props.pitch ?? 0));
+    const roll = Math.round(mpu ? mpu[1] : Number(placed.props.roll ?? 0));
+    const dotX = w * 0.5 + (roll / 90) * (w * 0.14);
+    const dotY = h * 0.41 + (pitch / 90) * (h * 0.11);
+    return (
+      <g pointerEvents="none">
+        <rect x={w * 0.04} y={h * 0.05} width={w * 0.92} height={h * 0.2} rx={3} fill="#0f172a" stroke="#60a5fa" strokeWidth={0.9} />
+        <text x={w / 2} y={h * 0.185} textAnchor="middle" fontSize={7.2} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill="#e0f2fe">
+          P{pitch}° R{roll}°
+        </text>
+        <circle cx={w * 0.5} cy={h * 0.41} r={w * 0.14} fill="none" stroke="#93c5fd" strokeOpacity={0.45} strokeWidth={0.8} strokeDasharray="2 2" />
+        <circle cx={dotX} cy={dotY} r={2.8} fill="#22c55e" stroke="#f8fafc" strokeWidth={0.9} />
+      </g>
+    );
+  }
+
+  if (id === 'LM2596') {
+    const vOut = simState?.lm2596Volts?.[placed.uid];
+    const target = Number(placed.props.vout ?? 5.0);
+    const on = typeof vOut === 'number' && vOut >= 0.5;
+    return (
+      <g pointerEvents="none">
+        <rect x={w * 0.24} y={h * 0.68} width={w * 0.52} height={h * 0.24} rx={3} fill="#0f172a" stroke={on ? '#22c55e' : '#475569'} strokeWidth={0.9} />
+        <text x={w / 2} y={h * 0.85} textAnchor="middle" fontSize={8.5} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill={on ? '#86efac' : '#94a3b8'}>
+          {on ? `${vOut.toFixed(1)}V` : `SET ${target.toFixed(1)}V`}
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'TRANSISTOR_NPN') {
+    const vb = simState?.pinVoltages?.[`${placed.uid}:b`] ?? 0;
+    const ve = simState?.pinVoltages?.[`${placed.uid}:e`] ?? 0;
+    const active = vb - ve >= 0.65;
+    if (!active) return null;
+    return <circle cx={w * 0.5} cy={h * 0.24} r={3.2} fill="#22c55e" stroke="#dcfce7" strokeWidth={0.9} pointerEvents="none" />;
+  }
+
+  if (id === 'JOYSTICK') {
+    const jx = Math.min(100, Math.max(0, Number(placed.props.joyX ?? 50)));
+    const jy = Math.min(100, Math.max(0, Number(placed.props.joyY ?? 50)));
+    const pressed = Boolean(placed.props.pressed);
+    const dx = ((jx - 50) / 50) * (w * 0.16);
+    const dy = ((jy - 50) / 50) * (h * 0.16);
+    return (
+      <g pointerEvents="none">
+        <circle cx={w * 0.52 + dx} cy={h * 0.5 + dy} r={Math.min(w, h) * 0.18} fill={pressed ? 'var(--accent)' : '#09090b'} stroke={pressed ? '#f8fafc' : '#94a3b8'} strokeWidth={1.6} />
+        <circle cx={w * 0.52 + dx} cy={h * 0.5 + dy} r={2.5} fill="#38bdf8" />
+      </g>
+    );
+  }
+
+  if (id === 'ROTARY_ENCODER') {
+    const step = Number(placed.props.encStep ?? 0);
+    const angle = (step * 18) % 360;
+    const pressed = Boolean(placed.props.pressed);
+    const cx = w / 2;
+    const cy = h * 0.37;
+    const r = w * 0.2;
+    const rad = (angle - 90) * (Math.PI / 180);
+    return (
+      <g pointerEvents="none">
+        <circle cx={cx} cy={cy} r={w * 0.24} fill={pressed ? 'var(--accent)' : '#cbd5e1'} stroke="#475569" strokeWidth={1.6} />
+        <line x1={cx} y1={cy} x2={cx + Math.cos(rad) * r} y2={cy + Math.sin(rad) * r} stroke="#0f172a" strokeWidth={2.5} strokeLinecap="round" />
+        <rect x={w * 0.1} y={h * 0.67} width={w * 0.8} height={h * 0.2} rx={3} fill="#0f172a" stroke="#60a5fa" strokeWidth={0.8} />
+        <text x={cx} y={h * 0.81} textAnchor="middle" fontSize={8} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill="#93c5fd">
+          {step}
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'L298N') {
+    const st = simState?.l298nStates?.[placed.uid];
+    if (!st) return null;
+    const [a, b] = st;
+    const on = Math.abs(a) > 0.01 || Math.abs(b) > 0.01;
+    return (
+      <g pointerEvents="none">
+        <circle cx={w * 0.16} cy={h * 0.16} r={3.8} fill={on ? '#22c55e' : '#7f1d1d'} stroke="#f8fafc" strokeWidth={0.8} />
+        <rect x={w * 0.12} y={h * 0.77} width={w * 0.76} height={h * 0.17} rx={3} fill="#0f172a" stroke="#ef4444" strokeWidth={0.8} />
+        <text x={w * 0.5} y={h * 0.89} textAnchor="middle" fontSize={7.8} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill="#fecaca">
+          A:{Math.round(a * 100)}% B:{Math.round(b * 100)}%
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'LED_MATRIX') {
+    const mat = simState?.ledMatrices?.[placed.uid];
+    if (!mat) return null;
+    const op = mat.on ? 0.35 + (mat.intensity / 15) * 0.65 : 0.12;
+    return (
+      <g pointerEvents="none">
+        <rect x={w * 0.08} y={h * 0.06} width={w * 0.84} height={h * 0.74} rx={4} fill="#09090b" />
+        {Array.from({ length: 8 }).map((_, r) => {
+          const rowByte = mat.on ? (mat.rows[r] ?? 0) : 0;
+          return Array.from({ length: 8 }).map((__, c) => {
+            const lit = ((rowByte >> (7 - c)) & 1) === 1;
+            return (
+              <circle
+                key={`${r}-${c}`}
+                cx={w * (0.15 + (c * 0.7) / 7)}
+                cy={h * (0.13 + (r * 0.6) / 7)}
+                r={Math.min(w, h) * 0.036}
+                fill={lit ? '#ef4444' : '#27171a'}
+                fillOpacity={lit ? op : 0.65}
+              />
+            );
+          });
+        })}
+      </g>
+    );
+  }
+
+  if (id === 'RFID_RC522') {
+    const present = Boolean(simState?.rfidStates?.[placed.uid]?.cardPresent ?? placed.props.cardPresent);
+    const uidHex = String(simState?.rfidStates?.[placed.uid]?.uidHex ?? placed.props.cardUid ?? 'DE AD BE EF');
+    return (
+      <g pointerEvents="none">
+        {present && (
+          <rect x={w * 0.12} y={h * 0.08} width={w * 0.76} height={h * 0.5} rx={6} fill="#22c55e" fillOpacity={0.22} stroke="#4ade80" strokeWidth={1.6} />
+        )}
+        <rect x={w * 0.06} y={h * 0.81} width={w * 0.88} height={h * 0.14} rx={3} fill="#0f172a" stroke={present ? '#22c55e' : '#475569'} strokeWidth={0.8} />
+        <text x={w / 2} y={h * 0.91} textAnchor="middle" fontSize={6.8} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill={present ? '#86efac' : '#94a3b8'}>
+          {present ? uidHex : 'TANPA KARTU'}
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'STEPPER_28BYJ') {
+    const st = simState?.stepperAngles?.[placed.uid];
+    const deg = st ? st[0] : 0;
+    const cx = w * 0.74;
+    const cy = h * 0.5;
+    const rad = (deg - 90) * (Math.PI / 180);
+    return (
+      <g pointerEvents="none">
+        <line x1={cx} y1={cy} x2={cx + Math.cos(rad) * (h * 0.28)} y2={cy + Math.sin(rad) * (h * 0.28)} stroke="#fef08a" strokeWidth={3} strokeLinecap="round" />
+        <rect x={w * 0.04} y={h * 0.76} width={w * 0.3} height={h * 0.18} rx={3} fill="#0f172a" stroke="#60a5fa" strokeWidth={0.8} />
+        <text x={w * 0.19} y={h * 0.885} textAnchor="middle" fontSize={7.6} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill="#93c5fd">
+          {Math.round(deg)}°
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'ROBOT_ARM') {
+    const arm = simState?.robotArms?.[placed.uid];
+    if (!arm) return null;
+    const [s1, s2, grip] = arm;
+    const bx = w * 0.42;
+    const by = h * 0.74;
+    const a1 = (-180 + s1) * (Math.PI / 180);
+    const l1 = h * 0.36;
+    const ex = bx + Math.cos(a1) * l1;
+    const ey = by + Math.sin(a1) * l1;
+    const a2 = a1 + (s2 - 90) * (Math.PI / 180);
+    const l2 = h * 0.3;
+    const wx = ex + Math.cos(a2) * l2;
+    const wy = ey + Math.sin(a2) * l2;
+    const open = (0.15 + (grip / 180) * 0.55);
+    return (
+      <g pointerEvents="none">
+        <line x1={bx} y1={by} x2={ex} y2={ey} stroke="#f59e0b" strokeWidth={13} strokeLinecap="round" />
+        <line x1={ex} y1={ey} x2={wx} y2={wy} stroke="#fbbf24" strokeWidth={10} strokeLinecap="round" />
+        <line x1={wx} y1={wy} x2={wx + Math.cos(a2 + open) * 18} y2={wy + Math.sin(a2 + open) * 18} stroke="#e2e8f0" strokeWidth={4.5} strokeLinecap="round" />
+        <line x1={wx} y1={wy} x2={wx + Math.cos(a2 - open) * 18} y2={wy + Math.sin(a2 - open) * 18} stroke="#e2e8f0" strokeWidth={4.5} strokeLinecap="round" />
+        <circle cx={bx} cy={by} r={12} fill="#334155" stroke="#94a3b8" strokeWidth={1.8} />
+        <circle cx={ex} cy={ey} r={10} fill="#334155" stroke="#94a3b8" strokeWidth={1.8} />
+        <circle cx={wx} cy={wy} r={8} fill="#334155" stroke="#94a3b8" strokeWidth={1.8} />
+      </g>
+    );
+  }
+
+  if (id === 'CONVEYOR') {
+    const spd = simState?.conveyorStates?.[placed.uid] ?? 0;
+    const boxDet = Boolean(placed.props.boxDetected);
+    const running = Math.abs(spd) > 0.05;
+    return (
+      <g pointerEvents="none">
+        {boxDet && (
+          <rect x={w * 0.52} y={h * 0.16} width={w * 0.14} height={h * 0.2} rx={3} fill="#f59e0b" stroke="#fef3c7" strokeWidth={1.4} />
+        )}
+        <circle cx={w * 0.67} cy={h * 0.28} r={3.2} fill={boxDet ? '#22c55e' : '#ef4444'} />
+        <rect x={w * 0.2} y={h * 0.44} width={w * 0.6} height={h * 0.2} rx={3} fill="#0f172a" stroke={running ? '#22c55e' : '#475569'} strokeWidth={0.8} />
+        <text x={w * 0.5} y={h * 0.575} textAnchor="middle" fontSize={8} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill={running ? '#86efac' : '#94a3b8'}>
+          {running ? `${spd >= 0 ? '→' : '←'} ${Math.round(Math.abs(spd) * 100)}%` : 'BERHENTI'}
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'WATER_TANK') {
+    const wt = simState?.waterTanks?.[placed.uid];
+    const pct = Math.min(100, Math.max(0, wt ? wt[0] : Number(placed.props.level ?? 45)));
+    const pumpOn = wt ? wt[1] > 0.5 : false;
+    const waterH = (pct / 100) * (h * 0.72);
+    const waterY = h * 0.87 - waterH;
+    return (
+      <g pointerEvents="none">
+        <rect x={w * 0.16} y={h * 0.13} width={w * 0.68} height={h * 0.74} rx={5} fill="#0f172a" />
+        <rect x={w * 0.17} y={waterY} width={w * 0.66} height={waterH} rx={4} fill="#0284c7" fillOpacity={0.78} />
+        <circle cx={w * 0.32} cy={h * 0.73} r={5} fill={pumpOn ? '#22c55e' : '#64748b'} stroke="#f8fafc" strokeWidth={1} />
+        <text x={w * 0.5} y={h * 0.52} textAnchor="middle" fontSize={12} fontFamily="JetBrains Mono, monospace" fontWeight={700} fill="#f0f9ff">
+          {Math.round(pct)}%
+        </text>
+      </g>
+    );
+  }
+
+  if (id === 'KEYPAD4X4') {
+    const pk = String(placed.props.pressedKey ?? '');
+    if (!pk) return null;
+    const keys = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
+    const idx = keys.indexOf(pk);
+    if (idx < 0) return null;
+    const r = Math.floor(idx / 4);
+    const c = idx % 4;
+    return (
+      <rect
+        x={w * (0.1 + c * 0.21)}
+        y={h * (0.08 + r * 0.21)}
+        width={w * 0.17}
+        height={h * 0.17}
+        rx={3}
+        fill="var(--accent)"
+        fillOpacity={0.72}
+        stroke="#f8fafc"
+        strokeWidth={1.4}
+        pointerEvents="none"
+      />
+    );
+  }
+
+  if (id === 'TEXT_NOTE') {
+    const txt = String(placed.props.text ?? 'Catatan rangkaian');
+    return (
+      <g pointerEvents="none">
+        <rect x={0} y={0} width={w} height={h} rx={6} fill="#fef3c7" stroke="#f59e0b" strokeWidth={1.8} />
+        <text x={10} y={h * 0.58} fontSize={11} fontWeight={500} fill="#78350f">
+          {txt.slice(0, 26)}
+        </text>
+      </g>
+    );
+  }
+
   return null;
 }
 
@@ -937,6 +1305,7 @@ function renderBodyArtwork(
   }
 
   if (id === 'TM1637') {
+    const segW = w * 0.12;
     return (
       <>
         <rect x={0} y={0} width={w} height={h} rx={6} fill="#18181b" stroke="#52525b" strokeWidth={1.8} />
@@ -944,17 +1313,17 @@ function renderBodyArtwork(
         {[0, 1, 2, 3].map((d) => {
           const dx = w * (0.14 + d * 0.19);
           return (
-            <g key={d} stroke="#ef4444" strokeWidth={2.8} strokeLinecap="round" opacity={0.85}>
-              <line x1={dx} y1={h * 0.26} x2={dx + 24} y2={h * 0.26} />
-              <line x1={dx} y1={h * 0.5} x2={dx + 24} y2={h * 0.5} />
-              <line x1={dx} y1={h * 0.74} x2={dx + 24} y2={h * 0.74} />
+            <g key={d} stroke="#ef4444" strokeWidth={2.6} strokeLinecap="round" opacity={0.85}>
+              <line x1={dx} y1={h * 0.26} x2={dx + segW} y2={h * 0.26} />
+              <line x1={dx} y1={h * 0.5} x2={dx + segW} y2={h * 0.5} />
+              <line x1={dx} y1={h * 0.74} x2={dx + segW} y2={h * 0.74} />
               <line x1={dx} y1={h * 0.28} x2={dx} y2={h * 0.72} />
-              <line x1={dx + 24} y1={h * 0.28} x2={dx + 24} y2={h * 0.72} />
+              <line x1={dx + segW} y1={h * 0.28} x2={dx + segW} y2={h * 0.72} />
             </g>
           );
         })}
-        <circle cx={w * 0.5} cy={h * 0.42} r={2.5} fill="#ef4444" />
-        <circle cx={w * 0.5} cy={h * 0.58} r={2.5} fill="#ef4444" />
+        <circle cx={w * 0.49} cy={h * 0.41} r={2.2} fill="#ef4444" />
+        <circle cx={w * 0.49} cy={h * 0.59} r={2.2} fill="#ef4444" />
       </>
     );
   }
@@ -1156,7 +1525,7 @@ function renderBodyArtwork(
             />
           )),
         )}
-        <text x={w / 2} y={h * 0.71} textAnchor="middle" fontSize={10} fontWeight={700} fill="#e0f2fe">DHT11</text>
+        <text x={w / 2} y={h * 0.69} textAnchor="middle" fontSize={9.5} fontWeight={700} fill="#e0f2fe">DHT11</text>
       </>
     );
   }
@@ -1176,12 +1545,16 @@ function renderBodyArtwork(
     return (
       <>
         <rect x={w * 0.12} y={h * 0.74} width={w * 0.76} height={h * 0.22} rx={8} fill="#1e293b" stroke="#64748b" strokeWidth={2} />
-        {/* Articulated arm segments */}
-        <path d={`M ${w * 0.42} ${h * 0.74} L ${w * 0.28} ${h * 0.4} L ${w * 0.62} ${h * 0.22}`} fill="none" stroke="#f59e0b" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round" />
-        <path d={`M ${w * 0.62} ${h * 0.22} L ${w * 0.78} ${h * 0.3} M ${w * 0.62} ${h * 0.22} L ${w * 0.76} ${h * 0.14}`} fill="none" stroke="#cbd5e1" strokeWidth={6} strokeLinecap="round" />
-        <circle cx={w * 0.42} cy={h * 0.74} r={14} fill="#334155" stroke="#94a3b8" strokeWidth={2} />
-        <circle cx={w * 0.28} cy={h * 0.4} r={12} fill="#334155" stroke="#94a3b8" strokeWidth={2} />
-        <circle cx={w * 0.62} cy={h * 0.22} r={10} fill="#334155" stroke="#94a3b8" strokeWidth={2} />
+        {!hideDynamicArm && (
+          <>
+            {/* Articulated arm segments */}
+            <path d={`M ${w * 0.42} ${h * 0.74} L ${w * 0.28} ${h * 0.4} L ${w * 0.62} ${h * 0.22}`} fill="none" stroke="#f59e0b" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round" />
+            <path d={`M ${w * 0.62} ${h * 0.22} L ${w * 0.78} ${h * 0.3} M ${w * 0.62} ${h * 0.22} L ${w * 0.76} ${h * 0.14}`} fill="none" stroke="#cbd5e1" strokeWidth={6} strokeLinecap="round" />
+            <circle cx={w * 0.42} cy={h * 0.74} r={14} fill="#334155" stroke="#94a3b8" strokeWidth={2} />
+            <circle cx={w * 0.28} cy={h * 0.4} r={12} fill="#334155" stroke="#94a3b8" strokeWidth={2} />
+            <circle cx={w * 0.62} cy={h * 0.22} r={10} fill="#334155" stroke="#94a3b8" strokeWidth={2} />
+          </>
+        )}
       </>
     );
   }
@@ -1435,7 +1808,287 @@ function renderBodyArtwork(
     );
   }
 
-  // Fallback safety net (never reached for the 52 catalog IDs)
+  if (id === 'ESP32_DEVKIT') {
+    return (
+      <>
+        <rect x={0} y={0} width={w} height={h} rx={8} fill="#141821" stroke="#3f4a5c" strokeWidth={2} />
+        <rect x={8} y={h * 0.11} width={16} height={h * 0.78} rx={2} fill="#0a0d12" />
+        <rect x={w - 24} y={h * 0.11} width={16} height={h * 0.78} rx={2} fill="#0a0d12" />
+        {/* PCB antenna + ESP-WROOM-32 shield */}
+        <path d={`M ${w * 0.34} ${h * 0.08} h ${w * 0.32} v ${h * 0.04} h -${w * 0.22} v ${h * 0.03} h ${w * 0.22}`} fill="none" stroke="#eab308" strokeWidth={2.5} />
+        <rect x={w * 0.25} y={h * 0.17} width={w * 0.5} height={h * 0.33} rx={4} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.5} />
+        <text x={w / 2} y={h * 0.33} textAnchor="middle" fontSize={12} fontWeight={700} fill="#1e293b">ESP-WROOM</text>
+        <text x={w / 2} y={h * 0.38} textAnchor="middle" fontSize={11} fontWeight={600} fill="#475569">32</text>
+        {/* EN / BOOT buttons & Micro-USB */}
+        <rect x={w * 0.24} y={h * 0.84} width={22} height={14} rx={2} fill="#e2e8f0" stroke="#64748b" strokeWidth={1.2} />
+        <rect x={w * 0.68} y={h * 0.84} width={22} height={14} rx={2} fill="#e2e8f0" stroke="#64748b" strokeWidth={1.2} />
+        <rect x={w * 0.36} y={h - 10} width={w * 0.28} height={16} rx={3} fill="#cbd5e1" stroke="#475569" strokeWidth={1.5} />
+        <text x={w / 2} y={h * 0.66} textAnchor="middle" fontSize={15} fontWeight={700} fill="#e2e8f0">ESP32</text>
+      </>
+    );
+  }
+
+  if (id === 'ESP32_CAM') {
+    return (
+      <>
+        <rect x={0} y={0} width={w} height={h} rx={7} fill="#171b24" stroke="#475569" strokeWidth={2} />
+        <rect x={6} y={h * 0.18} width={14} height={h * 0.7} rx={2} fill="#0a0d12" />
+        <rect x={w - 20} y={h * 0.18} width={14} height={h * 0.7} rx={2} fill="#0a0d12" />
+        {/* MicroSD slot top */}
+        <rect x={w * 0.24} y={10} width={w * 0.52} height={52} rx={3} fill="#94a3b8" stroke="#475569" strokeWidth={1.2} />
+        {/* OV2640 camera lens */}
+        <rect x={w * 0.3} y={h * 0.3} width={w * 0.4} height={w * 0.4} rx={8} fill="#0f172a" stroke="#334155" strokeWidth={2} />
+        <circle cx={w / 2} cy={h * 0.3 + w * 0.2} r={w * 0.12} fill="#1e293b" stroke="#64748b" strokeWidth={2} />
+        <circle cx={w / 2} cy={h * 0.3 + w * 0.2} r={w * 0.055} fill="#0ea5e9" fillOpacity={0.7} />
+        {/* Flash LED */}
+        <rect x={w * 0.72} y={h * 0.72} width={14} height={14} rx={3} fill="#fef9c3" stroke="#f59e0b" strokeWidth={1.2} />
+        <text x={w / 2} y={h * 0.86} textAnchor="middle" fontSize={11} fontWeight={700} fill="#e2e8f0">ESP32-CAM</text>
+      </>
+    );
+  }
+
+  if (id === 'WEMOS_D1_MINI') {
+    return (
+      <>
+        <rect x={0} y={0} width={w} height={h} rx={8} fill="#0b4f8c" stroke="#38bdf8" strokeWidth={1.8} />
+        <rect x={6} y={h * 0.14} width={14} height={h * 0.76} rx={2} fill="#0b0f17" />
+        <rect x={w - 20} y={h * 0.14} width={14} height={h * 0.76} rx={2} fill="#0b0f17" />
+        <path d={`M ${w * 0.3} ${h * 0.09} h ${w * 0.4} v ${h * 0.04} h -${w * 0.26}`} fill="none" stroke="#eab308" strokeWidth={2.2} />
+        <rect x={w * 0.24} y={h * 0.18} width={w * 0.52} height={h * 0.42} rx={4} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.4} />
+        <rect x={w * 0.34} y={h - 10} width={w * 0.32} height={16} rx={3} fill="#cbd5e1" stroke="#475569" strokeWidth={1.4} />
+        <text x={w / 2} y={h * 0.76} textAnchor="middle" fontSize={12} fontWeight={700} fill="#e0f2fe">D1 MINI</text>
+      </>
+    );
+  }
+
+  if (id === 'RPI_PICO') {
+    return (
+      <>
+        <rect x={0} y={0} width={w} height={h} rx={6} fill="#15803d" stroke="#22c55e" strokeWidth={2} />
+        <rect x={6} y={h * 0.06} width={14} height={h * 0.88} rx={2} fill="#14532d" />
+        <rect x={w - 20} y={h * 0.06} width={14} height={h * 0.88} rx={2} fill="#14532d" />
+        {/* Micro-USB top */}
+        <rect x={w * 0.34} y={-6} width={w * 0.32} height={24} rx={3} fill="#cbd5e1" stroke="#475569" strokeWidth={1.5} />
+        {/* BOOTSEL button */}
+        <rect x={w * 0.27} y={h * 0.17} width={28} height={18} rx={3} fill="#f8fafc" stroke="#94a3b8" strokeWidth={1.3} />
+        {/* RP2040 QFN chip */}
+        <rect x={w * 0.33} y={h * 0.44} width={w * 0.34} height={w * 0.34} rx={4} fill="#18181b" stroke="#64748b" strokeWidth={1.5} />
+        <text x={w / 2} y={h * 0.51} textAnchor="middle" fontSize={9.5} fontWeight={700} fill="#cbd5e1">RP2040</text>
+        <text x={w / 2} y={h * 0.74} textAnchor="middle" fontSize={14} fontWeight={700} fill="#dcfce7">PICO</text>
+      </>
+    );
+  }
+
+  if (id === 'RPI_4') {
+    return (
+      <>
+        <rect x={0} y={0} width={w} height={h} rx={10} fill="#15803d" stroke="#22c55e" strokeWidth={2} />
+        {/* 2x20 GPIO header strip top */}
+        <rect x={28} y={5} width={324} height={32} rx={3} fill="#0f172a" stroke="#334155" strokeWidth={1.2} />
+        {/* Broadcom SoC & RAM */}
+        <rect x={w * 0.28} y={h * 0.38} width={66} height={66} rx={4} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.5} />
+        <rect x={w * 0.5} y={h * 0.42} width={38} height={48} rx={3} fill="#18181b" stroke="#475569" strokeWidth={1.2} />
+        {/* Ethernet + 2x USB blocks on right */}
+        <rect x={w - 64} y={h * 0.14} width={68} height={58} rx={3} fill="#cbd5e1" stroke="#475569" strokeWidth={1.5} />
+        <rect x={w - 64} y={h * 0.41} width={68} height={50} rx={3} fill="#38bdf8" fillOpacity={0.7} stroke="#0369a1" strokeWidth={1.5} />
+        <rect x={w - 64} y={h * 0.65} width={68} height={50} rx={3} fill="#cbd5e1" stroke="#475569" strokeWidth={1.5} />
+        {/* USB-C & Micro-HDMI bottom */}
+        <rect x={36} y={h - 14} width={36} height={18} rx={2} fill="#cbd5e1" stroke="#475569" strokeWidth={1.2} />
+        <rect x={100} y={h - 12} width={28} height={16} rx={2} fill="#cbd5e1" stroke="#475569" strokeWidth={1.2} />
+        <rect x={152} y={h - 12} width={28} height={16} rx={2} fill="#cbd5e1" stroke="#475569" strokeWidth={1.2} />
+        <text x={w * 0.36} y={h * 0.82} textAnchor="middle" fontSize={18} fontWeight={700} fill="#dcfce7">Raspberry Pi 4B</text>
+      </>
+    );
+  }
+
+  if (id === 'STM32_BLUEPILL') {
+    return (
+      <>
+        <rect x={0} y={0} width={w} height={h} rx={6} fill="#1d4ed8" stroke="#60a5fa" strokeWidth={2} />
+        <rect x={6} y={h * 0.06} width={14} height={h * 0.88} rx={2} fill="#0f172a" />
+        <rect x={w - 20} y={h * 0.06} width={14} height={h * 0.88} rx={2} fill="#0f172a" />
+        <rect x={w * 0.34} y={-6} width={w * 0.32} height={22} rx={3} fill="#cbd5e1" stroke="#475569" strokeWidth={1.4} />
+        {/* Rotated LQFP-48 MCU */}
+        <rect
+          x={w * 0.33}
+          y={h * 0.4}
+          width={w * 0.34}
+          height={w * 0.34}
+          rx={3}
+          transform={`rotate(45 ${w * 0.5} ${h * 0.4 + w * 0.17})`}
+          fill="#18181b"
+          stroke="#64748b"
+          strokeWidth={1.5}
+        />
+        {/* BOOT0 / BOOT1 yellow jumpers */}
+        <rect x={w * 0.34} y={h * 0.72} width={w * 0.32} height={16} rx={2} fill="#eab308" stroke="#ca8a04" strokeWidth={1.2} />
+        <rect x={w * 0.34} y={h * 0.77} width={w * 0.32} height={16} rx={2} fill="#eab308" stroke="#ca8a04" strokeWidth={1.2} />
+        <text x={w / 2} y={h * 0.28} textAnchor="middle" fontSize={13} fontWeight={700} fill="#dbeafe">STM32</text>
+        <text x={w / 2} y={h * 0.9} textAnchor="middle" fontSize={10} fontWeight={600} fill="#bfdbfe">BLUE PILL</text>
+      </>
+    );
+  }
+
+  if (id === 'DHT22') {
+    return (
+      <>
+        <rect x={4} y={4} width={w - 8} height={h - 22} rx={5} fill="#f1f5f9" stroke="#94a3b8" strokeWidth={1.8} />
+        <rect x={4} y={h - 32} width={w - 8} height={14} fill="#0284c7" />
+        {[0.14, 0.26, 0.38, 0.5].map((ry, i) => (
+          <line key={i} x1={12} y1={h * ry} x2={w - 12} y2={h * ry} stroke="#cbd5e1" strokeWidth={2.5} strokeLinecap="round" />
+        ))}
+        <text x={w / 2} y={h * 0.74} textAnchor="middle" fontSize={9.5} fontWeight={700} fill="#f8fafc">DHT22</text>
+      </>
+    );
+  }
+
+  if (id === 'BME280') {
+    return (
+      <>
+        <rect x={2} y={2} width={w - 4} height={h - 8} rx={5} fill="#5b21b6" stroke="#a78bfa" strokeWidth={1.8} />
+        <rect x={w * 0.3} y={h * 0.24} width={w * 0.4} height={w * 0.38} rx={3} fill="#e2e8f0" stroke="#64748b" strokeWidth={1.4} />
+        <circle cx={w * 0.5} cy={h * 0.24 + w * 0.19} r={3} fill="#334155" />
+        <text x={w / 2} y={h * 0.76} textAnchor="middle" fontSize={9} fontWeight={700} fill="#ede9fe">BME280</text>
+      </>
+    );
+  }
+
+  if (id === 'BH1750') {
+    return (
+      <>
+        <rect x={2} y={2} width={w - 4} height={h - 8} rx={5} fill="#0369a1" stroke="#38bdf8" strokeWidth={1.6} />
+        <rect x={w * 0.32} y={h * 0.18} width={w * 0.36} height={h * 0.34} rx={4} fill="#18181b" stroke="#94a3b8" strokeWidth={1.3} />
+        <rect x={w * 0.38} y={h * 0.24} width={w * 0.24} height={h * 0.22} rx={2} fill="#e0f2fe" fillOpacity={0.35} />
+        <text x={w / 2} y={h * 0.73} textAnchor="middle" fontSize={9} fontWeight={700} fill="#e0f2fe">BH1750</text>
+      </>
+    );
+  }
+
+  if (id === 'INA219') {
+    return (
+      <>
+        <rect x={2} y={4} width={w - 4} height={h - 10} rx={5} fill="#0f766e" stroke="#2dd4bf" strokeWidth={1.6} />
+        <rect x={w * 0.18} y={1} width={w * 0.64} height={18} rx={2} fill="#16a34a" stroke="#15803d" strokeWidth={1.2} />
+        <rect x={w * 0.28} y={h * 0.38} width={w * 0.44} height={16} rx={2} fill="#18181b" stroke="#64748b" strokeWidth={1.2} />
+        <text x={w / 2} y={h * 0.51} textAnchor="middle" fontSize={8} fontWeight={700} fill="#e2e8f0">R100</text>
+        <text x={w / 2} y={h * 0.78} textAnchor="middle" fontSize={9} fontWeight={700} fill="#ccfbf1">INA219</text>
+      </>
+    );
+  }
+
+  if (id === 'DS18B20') {
+    return (
+      <>
+        <rect x={w * 0.26} y={4} width={w * 0.48} height={h * 0.48} rx={8} fill="#cbd5e1" stroke="#64748b" strokeWidth={1.6} />
+        <rect x={w * 0.3} y={h * 0.48} width={w * 0.4} height={h * 0.2} rx={3} fill="#18181b" />
+        <line x1={10} y1={h * 0.68} x2={10} y2={h - 4} stroke="#ef4444" strokeWidth={2.4} />
+        <line x1={22} y1={h * 0.68} x2={22} y2={h - 4} stroke="#eab308" strokeWidth={2.4} />
+        <line x1={34} y1={h * 0.68} x2={34} y2={h - 4} stroke="#475569" strokeWidth={2.4} />
+        <text x={w / 2} y={h * 0.28} textAnchor="middle" fontSize={7.5} fontWeight={700} fill="#1e293b" transform={`rotate(-90 ${w / 2} ${h * 0.28})`}>DS18B20</text>
+      </>
+    );
+  }
+
+  if (id === 'TCS3200') {
+    return (
+      <>
+        <rect x={6} y={4} width={w - 12} height={h - 8} rx={6} fill="#1e40af" stroke="#60a5fa" strokeWidth={1.8} />
+        <rect x={w * 0.32} y={h * 0.32} width={w * 0.36} height={h * 0.36} rx={3} fill="#18181b" stroke="#94a3b8" strokeWidth={1.3} />
+        {[[0.22, 0.2], [0.78, 0.2], [0.22, 0.8], [0.78, 0.8]].map(([rx, ry], i) => (
+          <circle key={i} cx={w * rx} cy={h * ry} r={5} fill="#f8fafc" stroke="#cbd5e1" strokeWidth={1} />
+        ))}
+        <text x={w / 2} y={h * 0.88} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#dbeafe">TCS3200</text>
+      </>
+    );
+  }
+
+  if (id === 'LCD2004') {
+    return (
+      <>
+        <rect x={4} y={2} width={w - 8} height={h - 4} rx={6} fill="#14532d" stroke="#4ade80" strokeWidth={1.8} />
+        <rect x={16} y={10} width={w - 28} height={h - 20} rx={4} fill="#0f172a" stroke="#64748b" strokeWidth={1.5} />
+        <rect x={22} y={16} width={w - 40} height={h - 32} rx={2} fill="#1e40af" />
+        {[0.3, 0.44, 0.58, 0.72].map((ry, i) => (
+          <line key={i} x1={28} y1={h * ry} x2={w - 28} y2={h * ry} stroke="#93c5fd" strokeOpacity={0.35} strokeWidth={4} strokeDasharray="6 3" />
+        ))}
+        <text x={w / 2 + 4} y={h - 14} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#bfdbfe">20×4 I2C</text>
+      </>
+    );
+  }
+
+  if (id === 'TFT_ST7735') {
+    return (
+      <>
+        <rect x={2} y={2} width={w - 4} height={h - 8} rx={6} fill="#991b1b" stroke="#f87171" strokeWidth={1.8} />
+        <rect x={10} y={10} width={w - 20} height={h - 34} rx={4} fill="#090d16" stroke="#475569" strokeWidth={1.5} />
+        <rect x={16} y={16} width={w - 32} height={h - 46} rx={2} fill="#1e293b" />
+        <text x={w / 2} y={h * 0.44} textAnchor="middle" fontSize={10} fontWeight={700} fill="#38bdf8">TFT 1.8"</text>
+        <text x={w / 2} y={h * 0.56} textAnchor="middle" fontSize={8.5} fontWeight={600} fill="#94a3b8">ST7735</text>
+      </>
+    );
+  }
+
+  if (id === 'RELAY_4CH') {
+    return (
+      <>
+        <rect x={2} y={6} width={w - 4} height={h - 12} rx={6} fill="#166534" stroke="#4ade80" strokeWidth={1.8} />
+        {/* Top green screw terminal blocks */}
+        {[14, 54, 98, 138].map((bx, i) => (
+          <rect key={i} x={bx} y={2} width={32} height={18} rx={2} fill="#16a34a" stroke="#14532d" strokeWidth={1.2} />
+        ))}
+        {/* 4 blue Songle relays */}
+        {[12, 54, 96, 138].map((bx, i) => (
+          <g key={i}>
+            <rect x={bx} y={28} width={34} height={54} rx={3} fill="#0284c7" stroke="#0369a1" strokeWidth={1.4} />
+            <circle cx={bx + 17} cy={92} r={3.5} fill="#ef4444" fillOpacity={0.65} />
+            <text x={bx + 17} y={58} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#e0f2fe">K{i + 1}</text>
+          </g>
+        ))}
+      </>
+    );
+  }
+
+  if (id === 'MICROSD_MODULE') {
+    return (
+      <>
+        <rect x={2} y={2} width={w - 4} height={h - 8} rx={5} fill="#1d4ed8" stroke="#60a5fa" strokeWidth={1.6} />
+        <rect x={w * 0.16} y={8} width={w * 0.68} height={h * 0.56} rx={3} fill="#cbd5e1" stroke="#475569" strokeWidth={1.4} />
+        <rect x={w * 0.24} y={4} width={w * 0.52} height={12} rx={2} fill="#18181b" />
+        <text x={w / 2} y={h * 0.45} textAnchor="middle" fontSize={9.5} fontWeight={700} fill="#1e293b">microSD</text>
+      </>
+    );
+  }
+
+  if (id === 'GPS_NEO6M') {
+    return (
+      <>
+        <rect x={2} y={2} width={w - 4} height={h - 8} rx={6} fill="#1e40af" stroke="#60a5fa" strokeWidth={1.6} />
+        {/* Ceramic patch antenna */}
+        <rect x={w * 0.16} y={10} width={w * 0.68} height={w * 0.62} rx={4} fill="#e7e5e4" stroke="#78716c" strokeWidth={1.5} />
+        <circle cx={w / 2} cy={10 + w * 0.31} r={5} fill="#eab308" stroke="#a16207" strokeWidth={1.2} />
+        <circle cx={w - 14} cy={h - 20} r={3.5} fill="#22c55e" />
+        <text x={w / 2} y={h - 18} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#dbeafe">NEO-6M</text>
+      </>
+    );
+  }
+
+  if (id === 'SOLAR_PANEL') {
+    return (
+      <>
+        <rect x={2} y={2} width={w - 4} height={h - 10} rx={5} fill="#cbd5e1" stroke="#64748b" strokeWidth={2} />
+        <rect x={8} y={8} width={w - 16} height={h - 22} rx={3} fill="#1e3a8a" />
+        {[0.25, 0.5, 0.75].map((rx, i) => (
+          <line key={`v${i}`} x1={8 + (w - 16) * rx} y1={8} x2={8 + (w - 16) * rx} y2={h - 14} stroke="#93c5fd" strokeOpacity={0.55} strokeWidth={1.2} />
+        ))}
+        {[0.33, 0.66].map((ry, i) => (
+          <line key={`h${i}`} x1={8} y1={8 + (h - 22) * ry} x2={w - 8} y2={8 + (h - 22) * ry} stroke="#93c5fd" strokeOpacity={0.55} strokeWidth={1.2} />
+        ))}
+        <text x={w / 2} y={h - 18} textAnchor="middle" fontSize={8.5} fontWeight={700} fill="#dbeafe">5V SOLAR</text>
+      </>
+    );
+  }
+
+  // Fallback safety net (never reached for the 70 catalog IDs)
   return (
     <>
       <rect x={0} y={0} width={w} height={h} rx={6} fill="#1e293b" stroke="#64748b" strokeWidth={1.5} />

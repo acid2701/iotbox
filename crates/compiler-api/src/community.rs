@@ -98,13 +98,13 @@ struct ThumbSummary {
 
 fn approx_part_box(type_id: &str) -> (i32, i32) {
     match type_id {
-        "MEGA" => (220, 120),
-        "UNO" | "NODEMCU" => (170, 115),
-        "NANO" => (130, 56),
+        "MEGA" | "RPI_4" => (220, 120),
+        "UNO" | "NODEMCU" | "ESP32_DEVKIT" | "RPI_PICO" | "STM32_BLUEPILL" => (170, 115),
+        "NANO" | "ESP32_CAM" | "WEMOS_D1_MINI" => (130, 56),
         "BREADBOARD" => (210, 96),
-        "LCD1602" | "OLED_SSD1306" => (145, 78),
+        "LCD1602" | "LCD2004" | "OLED_SSD1306" | "TFT_ST7735" | "RELAY_4CH" => (145, 78),
         "KEYPAD4X4" => (108, 120),
-        "SERVO" | "BARRIER_GATE" | "DCMOTOR" | "STEPPER_28BYJ" => (96, 72),
+        "SERVO" | "BARRIER_GATE" | "DCMOTOR" | "STEPPER_28BYJ" | "SOLAR_PANEL" => (96, 72),
         _ => (52, 46),
     }
 }

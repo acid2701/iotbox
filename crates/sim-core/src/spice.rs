@@ -1,4 +1,4 @@
-use crate::avr::{AvrMcu, Hcsr04Link, McuKind};
+use crate::avr::{AvrMcu, Dht11Link, Ds18b20Link, EncoderLink, GpsNeo6mLink, Hcsr04Link, Max7219Link, McuKind, Mfrc522Link, NeoPixelLink, SdCardLink, St7735Link, StepperLink, Tcs3200Link, Tm1637Link, WaterTankLink};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -54,8 +54,13 @@ pub struct SolveResult {
     pub traffic_lights: HashMap<String, [f32; 3]>,
     pub motor_speeds: HashMap<String, f32>,
     pub relay_states: HashMap<String, bool>,
+    pub relay4_states: HashMap<String, [bool; 4]>,
     pub multimeter_volts: HashMap<String, f32>,
     pub servo_pins: HashMap<String, usize>,
+    pub robot_arm_pins: HashMap<String, [Option<usize>; 3]>,
+    pub l298n_states: HashMap<String, [f32; 2]>,
+    pub conveyor_states: HashMap<String, f32>,
+    pub lm2596_volts: HashMap<String, f32>,
     pub warnings: Vec<String>,
 }
 
@@ -203,7 +208,7 @@ impl Netlist {
                     get_id(&c.uid, "sig");
                     get_id(&c.uid, "gnd");
                 }
-                "BATTERY18650" => {
+                "BATTERY18650" | "SOLAR_PANEL" => {
                     get_id(&c.uid, "pos");
                     get_id(&c.uid, "neg");
                 }
@@ -246,6 +251,105 @@ impl Netlist {
                     get_id(&c.uid, "trig");
                     get_id(&c.uid, "echo");
                 }
+                "DHT11" | "DHT22" | "DS18B20" => {
+                    get_id(&c.uid, "data");
+                }
+                "RELAY_4CH" => {
+                    for p in ["vcc", "gnd", "in1", "in2", "in3", "in4", "no1", "com1", "no2", "com2", "no3", "com3", "no4", "com4"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "TCS3200" => {
+                    for p in ["s0", "s1", "s2", "s3", "oe", "out", "vcc", "gnd"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "GPS_NEO6M" => {
+                    for p in ["vcc", "rx", "tx", "gnd"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "TFT_ST7735" => {
+                    for p in ["gnd", "vcc", "sck", "sda", "res", "dc", "cs", "blk"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "MICROSD_MODULE" => {
+                    for p in ["gnd", "vcc", "miso", "mosi", "sck", "cs"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "TM1637" => {
+                    get_id(&c.uid, "clk");
+                    get_id(&c.uid, "dio");
+                }
+                "NEOPIXEL_STRIP" => {
+                    get_id(&c.uid, "din");
+                }
+                "RTC_DS3231" | "MPU6050" | "LCD1602" | "LCD2004" | "OLED_SSD1306" | "BME280" | "BH1750" => {
+                    get_id(&c.uid, "sda");
+                    get_id(&c.uid, "scl");
+                }
+                "INA219" => {
+                    for p in ["sda", "scl", "vin_pos", "vin_neg"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "L298N" => {
+                    for p in ["v12", "gnd", "v5", "ena", "in1", "in2", "in3", "in4", "enb", "out1", "out2", "out3", "out4"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "LM2596" => {
+                    for p in ["in_pos", "in_neg", "out_pos", "out_neg"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "JOYSTICK" => {
+                    for p in ["gnd", "vcc", "vrx", "vry", "sw"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "ROTARY_ENCODER" => {
+                    for p in ["clk", "dt", "sw", "vcc", "gnd"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "ROBOT_ARM" => {
+                    for p in ["s1", "s2", "grip"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "LED_MATRIX" => {
+                    for p in ["din", "cs", "clk"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "STEPPER_28BYJ" => {
+                    for p in ["in1", "in2", "in3", "in4"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "RFID_RC522" => {
+                    for p in ["sda", "sck", "mosi", "miso", "rst"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "TRANSISTOR_NPN" => {
+                    for p in ["b", "c", "e"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "CONVEYOR" => {
+                    for p in ["pwm", "dir", "ir_out"] {
+                        get_id(&c.uid, p);
+                    }
+                }
+                "WATER_TANK" => {
+                    for p in ["pump", "lvl"] {
+                        get_id(&c.uid, p);
+                    }
+                }
                 "BARRIER_GATE" => {
                     get_id(&c.uid, "sig");
                     get_id(&c.uid, "led");
@@ -286,7 +390,21 @@ impl Netlist {
             get_id(&w.to.uid, &w.to.pin);
         }
 
+        // Sinkronkan slider MPU6050 lebih awal agar tetap terbarui meski belum berkabel
+        if let Some(mpu_comp) = self.components.iter().find(|c| c.type_id == "MPU6050") {
+            mcu.mpu6050.pitch_deg = prop_f64(&mpu_comp.props, "pitch", 0.0).clamp(-90.0, 90.0) as f32;
+            mcu.mpu6050.roll_deg = prop_f64(&mpu_comp.props, "roll", 0.0).clamp(-90.0, 90.0) as f32;
+        }
+
         if endpoints.is_empty() {
+            mcu.has_lcd1602 = false;
+            mcu.has_oled_ssd1306 = false;
+            mcu.has_lcd2004 = false;
+            mcu.has_ds3231 = false;
+            mcu.has_mpu6050 = false;
+            mcu.has_bme280 = false;
+            mcu.has_bh1750 = false;
+            mcu.has_ina219 = false;
             return SolveResult::default();
         }
 
@@ -398,6 +516,20 @@ impl Netlist {
                             uf.union(x, y);
                         }
                     }
+                }
+            } else if c.type_id == "LM2596" {
+                let in_n = key_to_id.get(&(c.uid.clone(), "in_neg".to_string())).copied();
+                let out_n = key_to_id.get(&(c.uid.clone(), "out_neg".to_string())).copied();
+                if let (Some(x), Some(y)) = (in_n, out_n) {
+                    uf.union(x, y);
+                }
+            } else if (c.type_id == "JOYSTICK" || c.type_id == "ROTARY_ENCODER")
+                && c.props.get("pressed").and_then(|v| v.as_bool()).unwrap_or(false)
+            {
+                let sw = key_to_id.get(&(c.uid.clone(), "sw".to_string())).copied();
+                let gnd = key_to_id.get(&(c.uid.clone(), "gnd".to_string())).copied();
+                if let (Some(x), Some(y)) = (sw, gnd) {
+                    uf.union(x, y);
                 }
             }
         }
@@ -547,6 +679,15 @@ impl Netlist {
                         edges.push(LinearEdge { a, b, g: 1.0 / 1000.0 });
                     }
                 }
+                "RELAY_4CH" => {
+                    if let Some(g) = node_of(&c.uid, "gnd") {
+                        for pin in ["in1", "in2", "in3", "in4"] {
+                            if let Some(a) = node_of(&c.uid, pin) {
+                                edges.push(LinearEdge { a, b: g, g: 1.0 / 1000.0 });
+                            }
+                        }
+                    }
+                }
                 "PIR" => {
                     if let Some(n) = node_of(&c.uid, "out") {
                         let motion = c.props.get("motion").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -677,12 +818,73 @@ impl Netlist {
                 "BATTERY18650" => {
                     if let (Some(pos), Some(neg)) = (node_of(&c.uid, "pos"), node_of(&c.uid, "neg"))
                     {
+                        let v_bat = prop_f64(&c.props, "voltage", 3.7).clamp(1.2, 24.0);
                         sources.push(VoltageSource {
                             pos,
                             neg,
-                            v: 3.7,
+                            v: v_bat,
                             r_series: 0.25,
                         });
+                    }
+                }
+                "SOLAR_PANEL" => {
+                    if let (Some(pos), Some(neg)) = (node_of(&c.uid, "pos"), node_of(&c.uid, "neg"))
+                    {
+                        let v_sol = prop_f64(&c.props, "voltage", 5.0).clamp(0.0, 6.0);
+                        sources.push(VoltageSource {
+                            pos,
+                            neg,
+                            v: v_sol,
+                            r_series: 2.0,
+                        });
+                    }
+                }
+                "JOYSTICK" => {
+                    if let (Some(vcc), Some(gnd), Some(vrx), Some(vry)) = (
+                        node_of(&c.uid, "vcc"),
+                        node_of(&c.uid, "gnd"),
+                        node_of(&c.uid, "vrx"),
+                        node_of(&c.uid, "vry"),
+                    ) {
+                        let jx = (prop_f64(&c.props, "joyX", 50.0) / 100.0).clamp(0.0, 1.0);
+                        let jy = (prop_f64(&c.props, "joyY", 50.0) / 100.0).clamp(0.0, 1.0);
+                        edges.push(LinearEdge { a: vcc, b: vrx, g: 1.0 / ((1.0 - jx) * 10_000.0 + 10.0) });
+                        edges.push(LinearEdge { a: vrx, b: gnd, g: 1.0 / (jx * 10_000.0 + 10.0) });
+                        edges.push(LinearEdge { a: vcc, b: vry, g: 1.0 / ((1.0 - jy) * 10_000.0 + 10.0) });
+                        edges.push(LinearEdge { a: vry, b: gnd, g: 1.0 / (jy * 10_000.0 + 10.0) });
+                    }
+                }
+                "CONVEYOR" => {
+                    if let Some(ir) = node_of(&c.uid, "ir_out") {
+                        let box_det = c.props.get("boxDetected").and_then(|v| v.as_bool()).unwrap_or(false);
+                        sources.push(VoltageSource {
+                            pos: ir,
+                            neg: 0,
+                            v: if box_det { 0.0 } else { 5.0 },
+                            r_series: 100.0,
+                        });
+                    }
+                }
+                "WATER_TANK" => {
+                    if let Some(lp) = node_of(&c.uid, "lvl") {
+                        let prev_lvl = mcu
+                            .water_tank_links
+                            .iter()
+                            .find(|w| w.uid == c.uid)
+                            .map(|w| w.level_pct as f64)
+                            .unwrap_or_else(|| prop_f64(&c.props, "level", 45.0));
+                        sources.push(VoltageSource {
+                            pos: lp,
+                            neg: 0,
+                            v: (prev_lvl.clamp(0.0, 100.0) / 100.0) * 5.0,
+                            r_series: 100.0,
+                        });
+                    }
+                }
+                "TRANSISTOR_NPN" => {
+                    if let (Some(b), Some(e)) = (node_of(&c.uid, "b"), node_of(&c.uid, "e")) {
+                        // Impedansi basis-emitor agar tegangan basis tidak mengambang
+                        edges.push(LinearEdge { a: b, b: e, g: 1.0 / 25_000.0 });
                     }
                 }
                 "DIODE" => {
@@ -742,10 +944,138 @@ impl Netlist {
             }
         }
 
-        // 3. Iterasi piecewise-linear untuk komponen non-linear (LED / Dioda)
-        let mut voltages = vec![0.0f64; num_nodes];
+        // 3. Iterasi piecewise-linear untuk komponen non-linear (LED / Dioda / NPN / LM2596 / L298N)
+        let mut voltages = solve_linear_system(num_nodes, &edges, &sources, &diodes);
+        let mut result = SolveResult::default();
+        let has_active_stage = self.components.iter().any(|c| {
+            matches!(c.type_id.as_str(), "TRANSISTOR_NPN" | "LM2596" | "L298N")
+        });
+        if has_active_stage {
+            let mut active_changed = false;
+            for c in &self.components {
+                match c.type_id.as_str() {
+                    "TRANSISTOR_NPN" => {
+                        if let (Some(b), Some(cc), Some(e)) = (
+                            node_of(&c.uid, "b"),
+                            node_of(&c.uid, "c"),
+                            node_of(&c.uid, "e"),
+                        ) {
+                            let vbe = voltages[b] - voltages[e];
+                            if vbe >= 0.65 {
+                                edges.push(LinearEdge { a: cc, b: e, g: 1.0 / 5.0 });
+                                active_changed = true;
+                            }
+                        }
+                    }
+                    "LM2596" => {
+                        if let (Some(ip), Some(ineg), Some(op), Some(oneg)) = (
+                            node_of(&c.uid, "in_pos"),
+                            node_of(&c.uid, "in_neg"),
+                            node_of(&c.uid, "out_pos"),
+                            node_of(&c.uid, "out_neg"),
+                        ) {
+                            let v_in = voltages[ip] - voltages[ineg];
+                            let v_target = prop_f64(&c.props, "vout", 5.0).clamp(1.25, 12.0);
+                            if v_in >= 1.5 {
+                                let v_out = v_in.min(v_target);
+                                sources.push(VoltageSource {
+                                    pos: op,
+                                    neg: oneg,
+                                    v: v_out,
+                                    r_series: 0.3,
+                                });
+                                active_changed = true;
+                            }
+                        }
+                    }
+                    "L298N" => {
+                        if let (Some(v12), Some(gnd)) = (node_of(&c.uid, "v12"), node_of(&c.uid, "gnd")) {
+                            let v_sup = (voltages[v12] - voltages[gnd]).max(0.0);
+                            if v_sup >= 3.0 {
+                                if let Some(v5) = node_of(&c.uid, "v5") {
+                                    if v_sup >= 6.0 {
+                                        sources.push(VoltageSource {
+                                            pos: v5,
+                                            neg: gnd,
+                                            v: 5.0,
+                                            r_series: 0.5,
+                                        });
+                                    }
+                                }
+                                let duty = |pin: &str| -> f64 {
+                                    node_of(&c.uid, pin)
+                                        .map(|n| ((voltages[n] - voltages[gnd]) / 5.0).clamp(0.0, 1.0))
+                                        .unwrap_or(1.0)
+                                };
+                                let hi = |pin: &str| -> bool {
+                                    node_of(&c.uid, pin)
+                                        .map(|n| (voltages[n] - voltages[gnd]) >= 2.0)
+                                        .unwrap_or(false)
+                                };
+                                let ena = duty("ena");
+                                let in1 = hi("in1");
+                                let in2 = hi("in2");
+                                let ch_a = if in1 != in2 {
+                                    (if in1 { 1.0 } else { -1.0 }) * ena
+                                } else {
+                                    0.0
+                                };
+                                if let Some(o1) = node_of(&c.uid, "out1") {
+                                    sources.push(VoltageSource {
+                                        pos: o1,
+                                        neg: gnd,
+                                        v: if in1 && ena > 0.05 { v_sup * ena } else { 0.0 },
+                                        r_series: 1.5,
+                                    });
+                                }
+                                if let Some(o2) = node_of(&c.uid, "out2") {
+                                    sources.push(VoltageSource {
+                                        pos: o2,
+                                        neg: gnd,
+                                        v: if in2 && ena > 0.05 { v_sup * ena } else { 0.0 },
+                                        r_series: 1.5,
+                                    });
+                                }
+                                let enb = duty("enb");
+                                let in3 = hi("in3");
+                                let in4 = hi("in4");
+                                let ch_b = if in3 != in4 {
+                                    (if in3 { 1.0 } else { -1.0 }) * enb
+                                } else {
+                                    0.0
+                                };
+                                if let Some(o3) = node_of(&c.uid, "out3") {
+                                    sources.push(VoltageSource {
+                                        pos: o3,
+                                        neg: gnd,
+                                        v: if in3 && enb > 0.05 { v_sup * enb } else { 0.0 },
+                                        r_series: 1.5,
+                                    });
+                                }
+                                if let Some(o4) = node_of(&c.uid, "out4") {
+                                    sources.push(VoltageSource {
+                                        pos: o4,
+                                        neg: gnd,
+                                        v: if in4 && enb > 0.05 { v_sup * enb } else { 0.0 },
+                                        r_series: 1.5,
+                                    });
+                                }
+                                result.l298n_states.insert(c.uid.clone(), [ch_a as f32, ch_b as f32]);
+                                active_changed = true;
+                            } else {
+                                result.l298n_states.insert(c.uid.clone(), [0.0, 0.0]);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if active_changed {
+                voltages = solve_linear_system(num_nodes, &edges, &sources, &diodes);
+            }
+        }
+
         for _iter in 0..6 {
-            voltages = solve_linear_system(num_nodes, &edges, &sources, &diodes);
             let mut changed = false;
             for d in &mut diodes {
                 let vd = voltages[d.anode] - voltages[d.cathode];
@@ -758,10 +1088,10 @@ impl Netlist {
             if !changed {
                 break;
             }
+            voltages = solve_linear_system(num_nodes, &edges, &sources, &diodes);
         }
 
         // 4. Kumpulkan hasil ke UI + umpan balik tegangan ke MCU
-        let mut result = SolveResult::default();
         for (id, (uid, pin)) in endpoints.iter().enumerate() {
             let v = voltages[endpoint_node[id]] as f32;
             result.pin_voltages.insert(format!("{uid}:{pin}"), v);
@@ -826,9 +1156,321 @@ impl Netlist {
             node_to_mcu_pin.entry(node).or_insert(pin_num);
         }
 
+        // Petakan node SDA/SCL perangkat I2C terhadap pin TWI/I2C MCU (Uno/Nano: 18/19, Mega: 20/21)
+        let (expected_sda, expected_scl) = match mcu.kind {
+            McuKind::Atmega328p => (18usize, 19usize),
+            McuKind::Atmega2560 => (20usize, 21usize),
+        };
+        let mut sda_nodes: Vec<usize> = Vec::new();
+        let mut scl_nodes: Vec<usize> = Vec::new();
+        for &(pin_num, node) in &mcu_pin_nodes {
+            if pin_num == expected_sda {
+                sda_nodes.push(node);
+            } else if pin_num == expected_scl {
+                scl_nodes.push(node);
+            }
+        }
+        let is_i2c_wired = |uid: &str| -> bool {
+            match (node_of(uid, "sda"), node_of(uid, "scl")) {
+                (Some(sn), Some(cn)) => sda_nodes.contains(&sn) && scl_nodes.contains(&cn),
+                _ => false,
+            }
+        };
+
         let mut new_hcsr_links: Vec<Hcsr04Link> = Vec::new();
+        let mut new_dht11_links: Vec<Dht11Link> = Vec::new();
+        let mut new_tm1637_links: Vec<Tm1637Link> = Vec::new();
+        let mut new_neopixel_links: Vec<NeoPixelLink> = Vec::new();
+        let mut new_led_matrix_links: Vec<Max7219Link> = Vec::new();
+        let mut new_rfid_links: Vec<Mfrc522Link> = Vec::new();
+        let mut new_stepper_links: Vec<StepperLink> = Vec::new();
+        let mut new_encoder_links: Vec<EncoderLink> = Vec::new();
+        let mut new_water_tank_links: Vec<WaterTankLink> = Vec::new();
+        let mut new_ds18b20_links: Vec<Ds18b20Link> = Vec::new();
+        let mut new_tcs3200_links: Vec<Tcs3200Link> = Vec::new();
+        let mut new_gps_links: Vec<GpsNeo6mLink> = Vec::new();
+        let mut new_tft_links: Vec<St7735Link> = Vec::new();
+        let mut new_sd_links: Vec<SdCardLink> = Vec::new();
+        let mut has_lcd1602 = false;
+        let mut has_lcd2004 = false;
+        let mut has_oled_ssd1306 = false;
+        let mut has_ds3231 = false;
+        let mut has_mpu6050 = false;
+        let mut has_bme280 = false;
+        let mut has_bh1750 = false;
+        let mut has_ina219 = false;
         for c in &self.components {
             match c.type_id.as_str() {
+                "LCD1602" => {
+                    if is_i2c_wired(&c.uid) {
+                        has_lcd1602 = true;
+                    }
+                }
+                "LCD2004" => {
+                    if is_i2c_wired(&c.uid) {
+                        has_lcd2004 = true;
+                    }
+                }
+                "BME280" => {
+                    mcu.bme280.temp_c = prop_f64(&c.props, "temperature", 26.5).clamp(-40.0, 85.0) as f32;
+                    mcu.bme280.humidity_pct = prop_f64(&c.props, "humidity", 58.0).clamp(0.0, 100.0) as f32;
+                    mcu.bme280.pressure_hpa = prop_f64(&c.props, "pressure", 1013.25).clamp(300.0, 1100.0) as f32;
+                    if is_i2c_wired(&c.uid) {
+                        has_bme280 = true;
+                    }
+                }
+                "BH1750" => {
+                    mcu.bh1750.lux = prop_f64(&c.props, "lux", 320.0).clamp(0.0, 54_612.0) as f32;
+                    if is_i2c_wired(&c.uid) {
+                        has_bh1750 = true;
+                    }
+                }
+                "INA219" => {
+                    let mut v_bus = prop_f64(&c.props, "voltage", 5.0).clamp(0.0, 26.0) as f32;
+                    if let (Some(vp), Some(vn)) = (node_of(&c.uid, "vin_pos"), node_of(&c.uid, "vin_neg")) {
+                        let dv = (voltages[vp] - voltages[vn]).abs() as f32;
+                        if dv > 0.05 {
+                            v_bus = dv.clamp(0.0, 26.0);
+                        }
+                    }
+                    mcu.ina219.bus_v = v_bus;
+                    mcu.ina219.current_ma = prop_f64(&c.props, "current", 250.0).clamp(-3200.0, 3200.0) as f32;
+                    if is_i2c_wired(&c.uid, ) {
+                        has_ina219 = true;
+                    }
+                }
+                "DHT22" => {
+                    if let Some(dn) = node_of(&c.uid, "data") {
+                        if let Some(&data_pin) = node_to_mcu_pin.get(&dn) {
+                            let temp = prop_f64(&c.props, "temperature", 26.5).clamp(-40.0, 80.0) as f32;
+                            let hum = prop_f64(&c.props, "humidity", 55.0).clamp(0.0, 100.0) as f32;
+                            if let Some(mut prev) = mcu
+                                .dht11_links
+                                .iter()
+                                .find(|d| d.uid == c.uid && d.data_pin == data_pin)
+                                .cloned()
+                            {
+                                prev.temp_c = temp;
+                                prev.humidity = hum;
+                                prev.is_dht22 = true;
+                                new_dht11_links.push(prev);
+                            } else {
+                                new_dht11_links.push(Dht11Link {
+                                    uid: c.uid.clone(),
+                                    data_pin,
+                                    is_dht22: true,
+                                    temp_c: temp,
+                                    humidity: hum,
+                                    host_low_start: 0,
+                                    was_out_low: false,
+                                    tx_start_cyc: 0,
+                                    tx_edges: Vec::new(),
+                                    tx_idx: 0,
+                                });
+                            }
+                        }
+                    }
+                }
+                "DS18B20" => {
+                    if let Some(dn) = node_of(&c.uid, "data") {
+                        if let Some(&data_pin) = node_to_mcu_pin.get(&dn) {
+                            let temp = prop_f64(&c.props, "temperature", 26.5).clamp(-55.0, 125.0) as f32;
+                            let mut link = mcu
+                                .ds18b20_links
+                                .iter()
+                                .find(|d| d.uid == c.uid && d.data_pin == data_pin)
+                                .cloned()
+                                .unwrap_or_else(|| Ds18b20Link::new(c.uid.clone(), data_pin, temp));
+                            link.temp_c = temp;
+                            new_ds18b20_links.push(link);
+                        }
+                    }
+                }
+                "TCS3200" => {
+                    let pin_of = |name: &str| node_of(&c.uid, name).and_then(|n| node_to_mcu_pin.get(&n).copied());
+                    let r = prop_f64(&c.props, "red", 180.0).clamp(0.0, 255.0) as u8;
+                    let g = prop_f64(&c.props, "green", 120.0).clamp(0.0, 255.0) as u8;
+                    let b = prop_f64(&c.props, "blue", 90.0).clamp(0.0, 255.0) as u8;
+                    let mut link = mcu
+                        .tcs3200_links
+                        .iter()
+                        .find(|t| t.uid == c.uid)
+                        .cloned()
+                        .unwrap_or(Tcs3200Link {
+                            uid: c.uid.clone(),
+                            s0_pin: pin_of("s0"),
+                            s1_pin: pin_of("s1"),
+                            s2_pin: pin_of("s2"),
+                            s3_pin: pin_of("s3"),
+                            oe_pin: pin_of("oe"),
+                            out_pin: pin_of("out"),
+                            r,
+                            g,
+                            b,
+                            out_high: false,
+                            next_toggle_cyc: 0,
+                        });
+                    link.s0_pin = pin_of("s0");
+                    link.s1_pin = pin_of("s1");
+                    link.s2_pin = pin_of("s2");
+                    link.s3_pin = pin_of("s3");
+                    link.oe_pin = pin_of("oe");
+                    link.out_pin = pin_of("out");
+                    link.r = r;
+                    link.g = g;
+                    link.b = b;
+                    new_tcs3200_links.push(link);
+                }
+                "GPS_NEO6M" => {
+                    let lat = prop_f64(&c.props, "lat", -6.2088).clamp(-90.0, 90.0) as f32;
+                    let lon = prop_f64(&c.props, "lon", 106.8456).clamp(-180.0, 180.0) as f32;
+                    let sats = prop_f64(&c.props, "sats", 7.0).clamp(0.0, 12.0) as u8;
+                    let uart_wired = node_of(&c.uid, "tx")
+                        .and_then(|n| node_to_mcu_pin.get(&n).copied())
+                        .map(|p| p == 0)
+                        .unwrap_or(false);
+                    let mut link = mcu
+                        .gps_links
+                        .iter()
+                        .find(|g| g.uid == c.uid)
+                        .cloned()
+                        .unwrap_or(GpsNeo6mLink {
+                            uid: c.uid.clone(),
+                            lat,
+                            lon,
+                            sats,
+                            uart_wired,
+                            last_emit_cyc: 0,
+                            last_nmea: String::new(),
+                        });
+                    link.lat = lat;
+                    link.lon = lon;
+                    link.sats = sats;
+                    link.uart_wired = uart_wired;
+                    new_gps_links.push(link);
+                }
+                "TFT_ST7735" => {
+                    if let (Some(cs_n), Some(dc_n)) = (node_of(&c.uid, "cs"), node_of(&c.uid, "dc")) {
+                        if let (Some(&cs_pin), Some(&dc_pin)) = (node_to_mcu_pin.get(&cs_n), node_to_mcu_pin.get(&dc_n)) {
+                            let rst_pin = node_of(&c.uid, "res").and_then(|n| node_to_mcu_pin.get(&n).copied());
+                            let mut link = mcu
+                                .tft_links
+                                .iter()
+                                .find(|t| t.uid == c.uid && t.cs_pin == cs_pin && t.dc_pin == dc_pin)
+                                .cloned()
+                                .unwrap_or(St7735Link {
+                                    uid: c.uid.clone(),
+                                    cs_pin,
+                                    dc_pin,
+                                    rst_pin,
+                                    decoder: crate::peripherals::St7735Decoder::default(),
+                                });
+                            link.rst_pin = rst_pin;
+                            new_tft_links.push(link);
+                        }
+                    }
+                }
+                "MICROSD_MODULE" => {
+                    if let Some(cs_n) = node_of(&c.uid, "cs") {
+                        if let Some(&cs_pin) = node_to_mcu_pin.get(&cs_n) {
+                            let inserted = c.props.get("cardInserted").and_then(|v| v.as_bool()).unwrap_or(true);
+                            let mut link = mcu
+                                .sd_links
+                                .iter()
+                                .find(|s| s.uid == c.uid && s.cs_pin == cs_pin)
+                                .cloned()
+                                .unwrap_or(SdCardLink {
+                                    uid: c.uid.clone(),
+                                    cs_pin,
+                                    state: crate::peripherals::SdCardState::default(),
+                                });
+                            link.state.inserted = inserted;
+                            new_sd_links.push(link);
+                        }
+                    }
+                }
+                "OLED_SSD1306" => {
+                    if is_i2c_wired(&c.uid) {
+                        has_oled_ssd1306 = true;
+                    }
+                }
+                "RTC_DS3231" => {
+                    if is_i2c_wired(&c.uid) {
+                        has_ds3231 = true;
+                    }
+                }
+                "MPU6050" => {
+                    mcu.mpu6050.pitch_deg = prop_f64(&c.props, "pitch", 0.0).clamp(-90.0, 90.0) as f32;
+                    mcu.mpu6050.roll_deg = prop_f64(&c.props, "roll", 0.0).clamp(-90.0, 90.0) as f32;
+                    if is_i2c_wired(&c.uid) {
+                        has_mpu6050 = true;
+                    }
+                }
+                "DHT11" => {
+                    if let Some(dn) = node_of(&c.uid, "data") {
+                        if let Some(&data_pin) = node_to_mcu_pin.get(&dn) {
+                            let temp = prop_f64(&c.props, "temperature", 27.0).clamp(0.0, 50.0) as f32;
+                            let hum = prop_f64(&c.props, "humidity", 60.0).clamp(20.0, 90.0) as f32;
+                            if let Some(mut prev) = mcu
+                                .dht11_links
+                                .iter()
+                                .find(|d| d.uid == c.uid && d.data_pin == data_pin)
+                                .cloned()
+                            {
+                                prev.temp_c = temp;
+                                prev.humidity = hum;
+                                new_dht11_links.push(prev);
+                            } else {
+                                new_dht11_links.push(Dht11Link {
+                                    uid: c.uid.clone(),
+                                    data_pin,
+                                    is_dht22: false,
+                                    temp_c: temp,
+                                    humidity: hum,
+                                    host_low_start: 0,
+                                    was_out_low: false,
+                                    tx_start_cyc: 0,
+                                    tx_edges: Vec::new(),
+                                    tx_idx: 0,
+                                });
+                            }
+                        }
+                    }
+                }
+                "TM1637" => {
+                    if let (Some(cn), Some(dn)) = (node_of(&c.uid, "clk"), node_of(&c.uid, "dio")) {
+                        if let (Some(&clk_pin), Some(&dio_pin)) =
+                            (node_to_mcu_pin.get(&cn), node_to_mcu_pin.get(&dn))
+                        {
+                            if let Some(prev) = mcu
+                                .tm1637_links
+                                .iter()
+                                .find(|t| t.uid == c.uid && t.clk_pin == clk_pin && t.dio_pin == dio_pin)
+                                .cloned()
+                            {
+                                new_tm1637_links.push(prev);
+                            } else {
+                                new_tm1637_links.push(Tm1637Link::new(c.uid.clone(), clk_pin, dio_pin));
+                            }
+                        }
+                    }
+                }
+                "NEOPIXEL_STRIP" => {
+                    if let Some(dn) = node_of(&c.uid, "din") {
+                        if let Some(&din_pin) = node_to_mcu_pin.get(&dn) {
+                            if let Some(prev) = mcu
+                                .neopixel_links
+                                .iter()
+                                .find(|n| n.uid == c.uid && n.din_pin == din_pin)
+                                .cloned()
+                            {
+                                new_neopixel_links.push(prev);
+                            } else {
+                                new_neopixel_links.push(NeoPixelLink::new(c.uid.clone(), din_pin));
+                            }
+                        }
+                    }
+                }
                 "BUZZER" => {
                     if let (Some(a), Some(b)) = (node_of(&c.uid, "sig"), node_of(&c.uid, "gnd")) {
                         let active = (voltages[a] - voltages[b]).abs() > 1.5;
@@ -847,6 +1489,19 @@ impl Netlist {
                         let active = (voltages[a] - voltages[b]).abs() > 2.2;
                         result.relay_states.insert(c.uid.clone(), active);
                     }
+                }
+                "RELAY_4CH" => {
+                    let active_low = c.props.get("activeLow").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let mut ch = [false; 4];
+                    if let Some(g) = node_of(&c.uid, "gnd") {
+                        for (idx, pin) in ["in1", "in2", "in3", "in4"].iter().enumerate() {
+                            if let Some(a) = node_of(&c.uid, pin) {
+                                let dv = (voltages[a] - voltages[g]).abs();
+                                ch[idx] = if active_low { dv < 1.2 } else { dv > 2.2 };
+                            }
+                        }
+                    }
+                    result.relay4_states.insert(c.uid.clone(), ch);
                 }
                 "MULTIMETER" => {
                     if let (Some(p), Some(n)) = (node_of(&c.uid, "pos"), node_of(&c.uid, "neg")) {
@@ -884,10 +1539,159 @@ impl Netlist {
                         }
                     }
                 }
+                "LM2596" => {
+                    if let (Some(op), Some(oneg)) = (node_of(&c.uid, "out_pos"), node_of(&c.uid, "out_neg")) {
+                        result.lm2596_volts.insert(c.uid.clone(), (voltages[op] - voltages[oneg]).max(0.0) as f32);
+                    }
+                }
+                "LED_MATRIX" => {
+                    if let (Some(dn), Some(cn), Some(sn)) = (
+                        node_of(&c.uid, "din"),
+                        node_of(&c.uid, "clk"),
+                        node_of(&c.uid, "cs"),
+                    ) {
+                        if let (Some(&din_pin), Some(&clk_pin), Some(&cs_pin)) = (
+                            node_to_mcu_pin.get(&dn),
+                            node_to_mcu_pin.get(&cn),
+                            node_to_mcu_pin.get(&sn),
+                        ) {
+                            if let Some(prev) = mcu
+                                .led_matrix_links
+                                .iter()
+                                .find(|m| m.uid == c.uid && m.din_pin == din_pin && m.clk_pin == clk_pin && m.cs_pin == cs_pin)
+                                .cloned()
+                            {
+                                new_led_matrix_links.push(prev);
+                            } else {
+                                new_led_matrix_links.push(Max7219Link::new(c.uid.clone(), din_pin, clk_pin, cs_pin));
+                            }
+                        }
+                    }
+                }
+                "RFID_RC522" => {
+                    if let Some(sn) = node_of(&c.uid, "sda") {
+                        if let Some(&cs_pin) = node_to_mcu_pin.get(&sn) {
+                            let rst_pin = node_of(&c.uid, "rst").and_then(|rn| node_to_mcu_pin.get(&rn).copied());
+                            let card_present = c.props.get("cardPresent").and_then(|v| v.as_bool()).unwrap_or(false);
+                            let uid_hex = c.props.get("cardUid").and_then(|v| v.as_str()).unwrap_or("DE AD BE EF");
+                            let mut link = mcu
+                                .rfid_links
+                                .iter()
+                                .find(|r| r.uid == c.uid && r.cs_pin == cs_pin)
+                                .cloned()
+                                .unwrap_or_else(|| Mfrc522Link::new(c.uid.clone(), cs_pin, rst_pin));
+                            link.rst_pin = rst_pin;
+                            link.state.card_present = card_present;
+                            link.state.set_uid_hex(uid_hex);
+                            new_rfid_links.push(link);
+                        }
+                    }
+                }
+                "STEPPER_28BYJ" => {
+                    let pins_opt = [
+                        node_of(&c.uid, "in1").and_then(|n| node_to_mcu_pin.get(&n).copied()),
+                        node_of(&c.uid, "in2").and_then(|n| node_to_mcu_pin.get(&n).copied()),
+                        node_of(&c.uid, "in3").and_then(|n| node_to_mcu_pin.get(&n).copied()),
+                        node_of(&c.uid, "in4").and_then(|n| node_to_mcu_pin.get(&n).copied()),
+                    ];
+                    if let [Some(p1), Some(p2), Some(p3), Some(p4)] = pins_opt {
+                        let pins = [p1, p2, p3, p4];
+                        if let Some(prev) = mcu
+                            .stepper_links
+                            .iter()
+                            .find(|s| s.uid == c.uid && s.pins == pins)
+                            .cloned()
+                        {
+                            new_stepper_links.push(prev);
+                        } else {
+                            new_stepper_links.push(StepperLink::new(c.uid.clone(), pins));
+                        }
+                    }
+                }
+                "ROTARY_ENCODER" => {
+                    if let (Some(cn), Some(dn)) = (node_of(&c.uid, "clk"), node_of(&c.uid, "dt")) {
+                        if let (Some(&clk_pin), Some(&dt_pin)) = (
+                            node_to_mcu_pin.get(&cn),
+                            node_to_mcu_pin.get(&dn),
+                        ) {
+                            let cur_step = prop_f64(&c.props, "encStep", 0.0).round() as i32;
+                            let mut link = mcu
+                                .encoder_links
+                                .iter()
+                                .find(|e| e.uid == c.uid && e.clk_pin == clk_pin && e.dt_pin == dt_pin)
+                                .cloned()
+                                .unwrap_or_else(|| EncoderLink::new(c.uid.clone(), clk_pin, dt_pin, cur_step));
+                            let delta = cur_step.saturating_sub(link.last_prop_step);
+                            if delta != 0 {
+                                link.push_delta(delta);
+                                link.last_prop_step = cur_step;
+                            }
+                            new_encoder_links.push(link);
+                        }
+                    }
+                }
+                "ROBOT_ARM" => {
+                    let s1 = node_of(&c.uid, "s1").and_then(|n| node_to_mcu_pin.get(&n).copied());
+                    let s2 = node_of(&c.uid, "s2").and_then(|n| node_to_mcu_pin.get(&n).copied());
+                    let gp = node_of(&c.uid, "grip").and_then(|n| node_to_mcu_pin.get(&n).copied());
+                    result.robot_arm_pins.insert(c.uid.clone(), [s1, s2, gp]);
+                }
+                "CONVEYOR" => {
+                    let pwm = node_of(&c.uid, "pwm").map(|n| (voltages[n] / 5.0).clamp(0.0, 1.0)).unwrap_or(0.0);
+                    let dir = node_of(&c.uid, "dir").map(|n| if voltages[n] >= 2.2 { -1.0 } else { 1.0 }).unwrap_or(1.0);
+                    result.conveyor_states.insert(c.uid.clone(), (pwm * dir) as f32);
+                }
+                "WATER_TANK" => {
+                    let pump_pin = node_of(&c.uid, "pump").and_then(|n| node_to_mcu_pin.get(&n).copied());
+                    let lvl_pin = node_of(&c.uid, "lvl").and_then(|n| node_to_mcu_pin.get(&n).copied());
+                    let prop_lvl = prop_f64(&c.props, "level", 45.0).clamp(0.0, 100.0) as f32;
+                    let mut link = mcu
+                        .water_tank_links
+                        .iter()
+                        .find(|w| w.uid == c.uid)
+                        .cloned()
+                        .unwrap_or(WaterTankLink {
+                            uid: c.uid.clone(),
+                            pump_pin,
+                            lvl_pin,
+                            level_pct: prop_lvl,
+                            last_prop_level: prop_lvl,
+                            pump_on: false,
+                            last_cyc: mcu.cycles,
+                        });
+                    link.pump_pin = pump_pin;
+                    link.lvl_pin = lvl_pin;
+                    if (prop_lvl - link.last_prop_level).abs() > 0.1 {
+                        link.level_pct = prop_lvl;
+                        link.last_prop_level = prop_lvl;
+                    }
+                    new_water_tank_links.push(link);
+                }
                 _ => {}
             }
         }
         mcu.hcsr04_links = new_hcsr_links;
+        mcu.dht11_links = new_dht11_links;
+        mcu.tm1637_links = new_tm1637_links;
+        mcu.neopixel_links = new_neopixel_links;
+        mcu.led_matrix_links = new_led_matrix_links;
+        mcu.rfid_links = new_rfid_links;
+        mcu.stepper_links = new_stepper_links;
+        mcu.encoder_links = new_encoder_links;
+        mcu.water_tank_links = new_water_tank_links;
+        mcu.ds18b20_links = new_ds18b20_links;
+        mcu.tcs3200_links = new_tcs3200_links;
+        mcu.gps_links = new_gps_links;
+        mcu.tft_links = new_tft_links;
+        mcu.sd_links = new_sd_links;
+        mcu.has_lcd1602 = has_lcd1602;
+        mcu.has_lcd2004 = has_lcd2004;
+        mcu.has_oled_ssd1306 = has_oled_ssd1306;
+        mcu.has_ds3231 = has_ds3231;
+        mcu.has_mpu6050 = has_mpu6050;
+        mcu.has_bme280 = has_bme280;
+        mcu.has_bh1750 = has_bh1750;
+        mcu.has_ina219 = has_ina219;
 
         // Deteksi korsleting langsung 5V ke GND (node 0)
         for &n5 in &power_5v_nodes {

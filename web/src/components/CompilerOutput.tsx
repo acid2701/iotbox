@@ -38,6 +38,12 @@ const BOARD_LABELS: Record<KanvasProject['board'], string> = {
   'arduino:avr:uno': 'Arduino UNO',
   'arduino:avr:nano': 'Arduino Nano',
   'arduino:avr:mega': 'Arduino Mega 2560',
+  'esp8266:esp8266:nodemcuv2': 'NodeMCU ESP8266',
+  'esp8266:esp8266:d1_mini': 'Wemos D1 Mini',
+  'esp32:esp32:esp32': 'ESP32 DevKit V1',
+  'esp32:esp32:esp32cam': 'ESP32-CAM',
+  'rp2040:rp2040:rpipico': 'Raspberry Pi Pico',
+  'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8': 'STM32 Blue Pill',
 };
 
 function formatInt(n: number): string {
@@ -51,28 +57,34 @@ function formatHexSize(chars: number): string {
   return `${chars} B .hex`;
 }
 
+function formatBinSizeFromBase64(b64: string): string {
+  const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+  const bytes = Math.max(0, Math.floor((b64.length * 3) / 4) - pad);
+  if (bytes >= 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB .bin`;
+  }
+  return `${bytes} B .bin`;
+}
+
 function parseMemoryUsage(stdout: string): { flash: MemUsage | null; sram: MemUsage | null } {
-  const flashMatch = stdout.match(
-    /Sketch uses\s+(\d+)\s+bytes\s+\((\d+)%\)\s+of program storage space\.\s+Maximum is\s+(\d+)\s+bytes/i,
-  );
-  const sramMatch = stdout.match(
-    /Global variables use\s+(\d+)\s+bytes\s+\((\d+)%\)\s+of dynamic memory.*?Maximum is\s+(\d+)\s+bytes/i,
-  );
+  const flashMatch =
+    stdout.match(
+      /Sketch uses\s+(\d+)\s+bytes\s+\((\d+)%\)\s+of program storage space\.\s+Maximum is\s+(\d+)\s+bytes/i,
+    ) ?? stdout.match(/Code in flash[^\n]*?used\s+(\d+)\s*\/\s*(\d+)\s*bytes\s*\((\d+)%\)/i);
+  const sramMatch =
+    stdout.match(
+      /Global variables use\s+(\d+)\s+bytes\s+\((\d+)%\)\s+of dynamic memory.*?Maximum is\s+(\d+)\s+bytes/i,
+    ) ?? stdout.match(/Variables and constants in RAM[^\n]*?used\s+(\d+)\s*\/\s*(\d+)\s*bytes\s*\((\d+)%\)/i);
+  const toMem = (m: RegExpMatchArray | null): MemUsage | null => {
+    if (!m) return null;
+    const isEsp = m[0].startsWith('Code in flash') || m[0].startsWith('Variables and constants in RAM');
+    return isEsp
+      ? { used: Number(m[1]), max: Number(m[2]), pct: Number(m[3]) }
+      : { used: Number(m[1]), pct: Number(m[2]), max: Number(m[3]) };
+  };
   return {
-    flash: flashMatch
-      ? {
-          used: Number(flashMatch[1]),
-          pct: Number(flashMatch[2]),
-          max: Number(flashMatch[3]),
-        }
-      : null,
-    sram: sramMatch
-      ? {
-          used: Number(sramMatch[1]),
-          pct: Number(sramMatch[2]),
-          max: Number(sramMatch[3]),
-        }
-      : null,
+    flash: toMem(flashMatch),
+    sram: toMem(sramMatch),
   };
 }
 
@@ -122,7 +134,10 @@ export const CompilerOutput: React.FC<Props> = ({
   }, [result]);
 
   const boardLabel = BOARD_LABELS[board] ?? board;
-  const mem = useMemo(() => (result ? parseMemoryUsage(result.stdout) : { flash: null, sram: null }), [result]);
+  const mem = useMemo(
+    () => (result ? parseMemoryUsage(`${result.stdout}\n${result.stderr}`) : { flash: null, sram: null }),
+    [result],
+  );
   const diagnostics = useMemo(
     () => (result && !result.ok ? parseDiagnostics(result.stderr) : []),
     [result],
@@ -167,7 +182,7 @@ export const CompilerOutput: React.FC<Props> = ({
           <span className="compile-empty-title">Siap dikompilasi</span>
         </div>
         <p className="empty-hint">
-          Jalankan compile untuk memeriksa kode, melihat pemakaian memori Flash &amp; RAM, serta menyiapkan berkas <code>.hex</code>.
+          Jalankan compile untuk memeriksa kode, melihat pemakaian memori Flash &amp; RAM, serta menyiapkan berkas firmware (<code>.hex</code> / <code>.bin</code>).
         </p>
         {!readOnly && (
           <div>
@@ -194,7 +209,11 @@ export const CompilerOutput: React.FC<Props> = ({
           </span>
           <span className="mono-num">
             {result.durationMs} ms
-            {result.hex ? ` · ${formatHexSize(result.hex.length)}` : ''}
+            {result.hex
+              ? ` · ${formatHexSize(result.hex.length)}`
+              : result.binBase64
+                ? ` · ${formatBinSizeFromBase64(result.binBase64)}`
+                : ''}
           </span>
           <button
             type="button"
@@ -210,10 +229,10 @@ export const CompilerOutput: React.FC<Props> = ({
 
       {(result.ok || rawLog) && (
         <div className="compile-actions">
-          {result.ok && result.hex && (
+          {result.ok && (result.hex || result.binBase64) && (
             <button type="button" className="mini-btn is-accent" onClick={onDownloadHex}>
               <DownloadIcon size={13} />
-              <span>Unduh .hex</span>
+              <span>{result.hex ? 'Unduh .hex' : result.board.startsWith('rp2040:') ? 'Unduh .uf2' : 'Unduh .bin'}</span>
             </button>
           )}
           {rawLog && (
@@ -236,6 +255,14 @@ export const CompilerOutput: React.FC<Props> = ({
               <span>{logVisible ? 'Sembunyikan Log' : 'Detail Log'}</span>
             </button>
           )}
+        </div>
+      )}
+
+      {result.ok && !result.board.startsWith('arduino:avr:') && (
+        <div className="status-banner is-warn" role="status">
+          <span>
+            Compile {(BOARD_LABELS as Record<string, string>)[result.board] ?? result.board} menghasilkan berkas <code>{result.board.startsWith('rp2040:') ? '.uf2' : '.bin'}</code>. Simulasi WASM saat ini hanya mendukung board AVR (UNO/Nano/Mega).
+          </span>
         </div>
       )}
 

@@ -19,9 +19,15 @@ pub const ALLOWED_BOARDS: &[&str] = &[
     "arduino:avr:uno",
     "arduino:avr:nano",
     "arduino:avr:mega",
+    "esp8266:esp8266:nodemcuv2",
+    "esp8266:esp8266:d1_mini",
+    "esp32:esp32:esp32",
+    "esp32:esp32:esp32cam",
+    "rp2040:rp2040:rpipico",
+    "STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8",
 ];
 pub const MAX_SKETCH_BYTES: usize = 65_536;
-const COMPILE_TIMEOUT: Duration = Duration::from_secs(45);
+const COMPILE_TIMEOUT: Duration = Duration::from_secs(110);
 const QUEUE_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
@@ -300,7 +306,7 @@ pub async fn compile_handler(
             return err_response(
                 StatusCode::GATEWAY_TIMEOUT,
                 board,
-                "Kompilasi melebihi batas waktu 45 detik.",
+                "Kompilasi melebihi batas waktu 110 detik.",
                 String::new(),
                 String::new(),
                 start.elapsed().as_millis(),
@@ -325,29 +331,34 @@ pub async fn compile_handler(
         );
     }
 
-    let hex_bytes = match read_optional_bytes(&out_dir.join("sketch.ino.hex")).await {
-        Some(b) => b,
-        None => {
-            return err_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                board,
-                "Berkas keluaran .hex tidak ditemukan.",
-                stdout,
-                stderr,
-                elapsed,
-            );
+    let hex_bytes = read_optional_bytes(&out_dir.join("sketch.ino.hex")).await;
+    let bin_bytes = if board.starts_with("rp2040:") {
+        match read_optional_bytes(&out_dir.join("sketch.ino.uf2")).await {
+            Some(b) => Some(b),
+            None => read_optional_bytes(&out_dir.join("sketch.ino.bin")).await,
         }
+    } else {
+        read_optional_bytes(&out_dir.join("sketch.ino.bin")).await
     };
-    let bin_bytes = read_optional_bytes(&out_dir.join("sketch.ino.bin")).await;
+    if hex_bytes.is_none() && bin_bytes.is_none() {
+        return err_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            board,
+            "Berkas keluaran firmware (.hex/.bin) tidak ditemukan.",
+            stdout,
+            stderr,
+            elapsed,
+        );
+    }
 
     (
         StatusCode::OK,
         Json(CompileResponse {
             ok: true,
             board,
-            hex: Some(String::from_utf8_lossy(&hex_bytes).into_owned()),
-            hex_base64: Some(B64.encode(&hex_bytes)),
-            bin_base64: bin_bytes.map(|b| B64.encode(&b)),
+            hex: hex_bytes.as_deref().map(|b| String::from_utf8_lossy(b).into_owned()),
+            hex_base64: hex_bytes.as_deref().map(|b| B64.encode(b)),
+            bin_base64: bin_bytes.as_deref().map(|b| B64.encode(b)),
             stdout,
             stderr,
             duration_ms: elapsed,
@@ -362,7 +373,7 @@ mod tests {
 
     #[test]
     fn rejects_disallowed_fqbn() {
-        let err = validate_compile_input("void setup(){} void loop(){}", "esp32:esp32:esp32").unwrap_err();
+        let err = validate_compile_input("void setup(){} void loop(){}", "illegal:board:fqbn").unwrap_err();
         assert_eq!(err.0, StatusCode::BAD_REQUEST);
     }
 
@@ -372,6 +383,12 @@ mod tests {
         let big = "a".repeat(MAX_SKETCH_BYTES + 1);
         assert_eq!(validate_compile_input(&big, "arduino:avr:uno").unwrap_err().0, StatusCode::PAYLOAD_TOO_LARGE);
         assert!(validate_compile_input("void setup(){} void loop(){}", "arduino:avr:uno").is_ok());
+        assert!(validate_compile_input("void setup(){} void loop(){}", "esp8266:esp8266:nodemcuv2").is_ok());
+        assert!(validate_compile_input("void setup(){} void loop(){}", "esp8266:esp8266:d1_mini").is_ok());
+        assert!(validate_compile_input("void setup(){} void loop(){}", "esp32:esp32:esp32").is_ok());
+        assert!(validate_compile_input("void setup(){} void loop(){}", "esp32:esp32:esp32cam").is_ok());
+        assert!(validate_compile_input("void setup(){} void loop(){}", "rp2040:rp2040:rpipico").is_ok());
+        assert!(validate_compile_input("void setup(){} void loop(){}", "STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8").is_ok());
     }
 
     #[test]
