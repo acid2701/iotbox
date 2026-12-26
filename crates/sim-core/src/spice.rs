@@ -1288,6 +1288,11 @@ impl Netlist {
                 }
                 "TCS3200" => {
                     let pin_of = |name: &str| node_of(&c.uid, name).and_then(|n| node_to_mcu_pin.get(&n).copied());
+                    let rail_high = |name: &str| {
+                        node_of(&c.uid, name)
+                            .map(|n| voltages[n] >= 2.0)
+                            .unwrap_or(false)
+                    };
                     let r = prop_f64(&c.props, "red", 180.0).clamp(0.0, 255.0) as u8;
                     let g = prop_f64(&c.props, "green", 120.0).clamp(0.0, 255.0) as u8;
                     let b = prop_f64(&c.props, "blue", 90.0).clamp(0.0, 255.0) as u8;
@@ -1304,6 +1309,11 @@ impl Netlist {
                             s3_pin: pin_of("s3"),
                             oe_pin: pin_of("oe"),
                             out_pin: pin_of("out"),
+                            s0_rail_high: rail_high("s0"),
+                            s1_rail_high: rail_high("s1"),
+                            s2_rail_high: rail_high("s2"),
+                            s3_rail_high: rail_high("s3"),
+                            oe_rail_high: rail_high("oe"),
                             r,
                             g,
                             b,
@@ -1316,6 +1326,11 @@ impl Netlist {
                     link.s3_pin = pin_of("s3");
                     link.oe_pin = pin_of("oe");
                     link.out_pin = pin_of("out");
+                    link.s0_rail_high = rail_high("s0");
+                    link.s1_rail_high = rail_high("s1");
+                    link.s2_rail_high = rail_high("s2");
+                    link.s3_rail_high = rail_high("s3");
+                    link.oe_rail_high = rail_high("oe");
                     link.r = r;
                     link.g = g;
                     link.b = b;

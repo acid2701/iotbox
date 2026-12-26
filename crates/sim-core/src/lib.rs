@@ -818,4 +818,25 @@ mod tests {
         assert!((ina[0] - 9.0).abs() < 0.25, "expected ~9V from SPICE, got {}", ina[0]);
         assert!((ina[1] - 420.0).abs() < 0.1);
     }
+
+    #[test]
+    fn tcs3200_rail_tied_s0_s1_outputs_square_wave() {
+        let hex = to_intel_hex(&[0xCFFF]);
+        let circuit = r#"{
+          "components": [
+            {"uid":"uno-1","typeId":"UNO","props":{}},
+            {"uid":"tcs-1","typeId":"TCS3200","props":{"red":200,"green":80,"blue":40}}
+          ],
+          "wires": [
+            {"id":"w1","from":{"uid":"uno-1","pin":"H2_4"},"to":{"uid":"tcs-1","pin":"s0"}},
+            {"id":"w2","from":{"uid":"uno-1","pin":"H2_4"},"to":{"uid":"tcs-1","pin":"s1"}},
+            {"id":"w3","from":{"uid":"uno-1","pin":"H0_1"},"to":{"uid":"tcs-1","pin":"out"}}
+          ]
+        }"#;
+        let mut engine = SimEngine::new_inner("arduino:avr:uno", &hex, circuit).unwrap();
+        let _ = engine.step_ms_inner(0.5);
+        assert!(engine.mcu.tcs3200_links[0].s0_rail_high);
+        assert!(engine.mcu.tcs3200_links[0].s1_rail_high);
+        assert!(engine.mcu.tcs3200_links[0].next_toggle_cyc > 0);
+    }
 }

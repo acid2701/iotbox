@@ -15,11 +15,12 @@ const makeBase = (
   components: KanvasProject['circuit']['components'],
   wires: KanvasProject['circuit']['wires'],
   viewport = { x: 40, y: 24, zoom: 0.85 },
+  board: KanvasProject['board'] = 'arduino:avr:uno',
 ): KanvasProject => ({
   schemaVersion: 1,
   id: createId('proj'),
   title,
-  board: 'arduino:avr:uno',
+  board,
   sketch,
   libraries,
   circuit: { viewport, components, wires },
@@ -207,6 +208,154 @@ export const EXAMPLE_TEMPLATES: ExampleTemplate[] = [
           { id: 'w-c4', from: { uid: 'uno-1', pin: 'H0_5' }, to: { uid: 'kp-1', pin: 'c4' }, color: '#ec4899', waypoints: [] },
         ],
         { x: 18, y: 80, zoom: 0.44 },
+      ),
+  },
+  {
+    id: 'esp32-blink',
+    label: 'ESP32 DevKit V1 (Compile .bin)',
+    description: 'Blink LED internal D2 + info Serial pada ESP32 DevKit V1',
+    build: () =>
+      makeBase(
+        'Blink LED ESP32 DevKit V1',
+        `// ESP32 DevKit V1 (compile-only .bin)
+const int LED_PIN = 2;
+
+void setup() {
+  pinMode(LED_PIN, OUTPUT);
+  Serial.begin(115200);
+  Serial.println("ESP32 siap!");
+}
+
+void loop() {
+  digitalWrite(LED_PIN, HIGH);
+  Serial.println("LED: ON");
+  delay(500);
+  digitalWrite(LED_PIN, LOW);
+  Serial.println("LED: OFF");
+  delay(500);
+}
+`,
+        [],
+        [
+          { uid: 'esp-1', typeId: 'ESP32_DEVKIT', x: 120, y: 120, rotation: 0, props: {} },
+          { uid: 'res-1', typeId: 'RESISTOR', x: 420, y: 180, rotation: 0, props: { resistance: '220' } },
+          { uid: 'led-1', typeId: 'LED', x: 520, y: 150, rotation: 0, props: { color: '#3b82f6' } },
+        ],
+        [
+          { id: 'w-1', from: { uid: 'esp-1', pin: 'D2' }, to: { uid: 'res-1', pin: '1' }, color: '#3b82f6', waypoints: [] },
+          { id: 'w-2', from: { uid: 'res-1', pin: '2' }, to: { uid: 'led-1', pin: 'A' }, color: '#f59e0b', waypoints: [] },
+          { id: 'w-3', from: { uid: 'led-1', pin: 'K' }, to: { uid: 'esp-1', pin: 'GND_R' }, color: '#1e293b', waypoints: [] },
+        ],
+        { x: 40, y: 24, zoom: 0.78 },
+        'esp32:esp32:esp32',
+      ),
+  },
+  {
+    id: 'nodemcu-blink',
+    label: 'NodeMCU ESP8266 (Compile .bin)',
+    description: 'Blink LED aktif-LOW pada pin D4 NodeMCU ESP8266',
+    build: () =>
+      makeBase(
+        'Blink LED NodeMCU ESP8266',
+        `// NodeMCU ESP8266 (compile-only .bin)
+void setup() {
+  pinMode(LED_BUILTIN, OUTPUT);
+  Serial.begin(115200);
+  Serial.println("NodeMCU ESP8266 siap!");
+}
+
+void loop() {
+  digitalWrite(LED_BUILTIN, LOW);  // aktif-LOW
+  delay(500);
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(500);
+}
+`,
+        [],
+        [
+          { uid: 'mcu-1', typeId: 'NODEMCU', x: 120, y: 120, rotation: 0, props: {} },
+          { uid: 'res-1', typeId: 'RESISTOR', x: 430, y: 190, rotation: 0, props: { resistance: '220' } },
+          { uid: 'led-1', typeId: 'LED', x: 530, y: 160, rotation: 0, props: { color: '#22c55e' } },
+        ],
+        [
+          { id: 'w-1', from: { uid: 'mcu-1', pin: 'D4' }, to: { uid: 'res-1', pin: '1' }, color: '#22c55e', waypoints: [] },
+          { id: 'w-2', from: { uid: 'res-1', pin: '2' }, to: { uid: 'led-1', pin: 'A' }, color: '#f59e0b', waypoints: [] },
+          { id: 'w-3', from: { uid: 'led-1', pin: 'K' }, to: { uid: 'mcu-1', pin: 'GND_R1' }, color: '#1e293b', waypoints: [] },
+        ],
+        { x: 40, y: 24, zoom: 0.78 },
+        'esp8266:esp8266:nodemcuv2',
+      ),
+  },
+  {
+    id: 'pico-blink',
+    label: 'Raspberry Pi Pico (Compile .uf2)',
+    description: 'Blink LED GP15 + Serial USB pada Raspberry Pi Pico RP2040',
+    build: () =>
+      makeBase(
+        'Blink LED Raspberry Pi Pico',
+        `// Raspberry Pi Pico RP2040 (compile-only .uf2)
+const int LED_PIN = 15;
+
+void setup() {
+  pinMode(LED_PIN, OUTPUT);
+  Serial.begin(115200);
+  Serial.println("Raspberry Pi Pico siap!");
+}
+
+void loop() {
+  digitalWrite(LED_PIN, HIGH);
+  delay(500);
+  digitalWrite(LED_PIN, LOW);
+  delay(500);
+}
+`,
+        [],
+        [
+          { uid: 'pico-1', typeId: 'RPI_PICO', x: 120, y: 100, rotation: 0, props: {} },
+          { uid: 'res-1', typeId: 'RESISTOR', x: 430, y: 220, rotation: 0, props: { resistance: '220' } },
+          { uid: 'led-1', typeId: 'LED', x: 530, y: 190, rotation: 0, props: { color: '#ef4444' } },
+        ],
+        [
+          { id: 'w-1', from: { uid: 'pico-1', pin: 'GP15' }, to: { uid: 'res-1', pin: '1' }, color: '#ef4444', waypoints: [] },
+          { id: 'w-2', from: { uid: 'res-1', pin: '2' }, to: { uid: 'led-1', pin: 'A' }, color: '#f59e0b', waypoints: [] },
+          { id: 'w-3', from: { uid: 'led-1', pin: 'K' }, to: { uid: 'pico-1', pin: 'GND_18' }, color: '#1e293b', waypoints: [] },
+        ],
+        { x: 40, y: 24, zoom: 0.72 },
+        'rp2040:rp2040:rpipico',
+      ),
+  },
+  {
+    id: 'stm32-blink',
+    label: 'STM32 Blue Pill (Compile .bin)',
+    description: 'Blink LED PC13 (aktif-LOW) pada STM32F103C8 Blue Pill',
+    build: () =>
+      makeBase(
+        'Blink LED STM32 Blue Pill',
+        `// STM32F103C8 Blue Pill (compile-only .bin)
+void setup() {
+  pinMode(PC13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(PC13, LOW);  // aktif-LOW
+  delay(500);
+  digitalWrite(PC13, HIGH);
+  delay(500);
+}
+`,
+        [],
+        [
+          { uid: 'stm-1', typeId: 'STM32_BLUEPILL', x: 120, y: 100, rotation: 0, props: {} },
+          { uid: 'res-1', typeId: 'RESISTOR', x: 430, y: 170, rotation: 0, props: { resistance: '220' } },
+          { uid: 'led-1', typeId: 'LED', x: 530, y: 140, rotation: 0, props: { color: '#f59e0b' } },
+        ],
+        [
+          { id: 'w-1', from: { uid: 'stm-1', pin: 'PC13' }, to: { uid: 'res-1', pin: '1' }, color: '#f59e0b', waypoints: [] },
+          { id: 'w-2', from: { uid: 'res-1', pin: '2' }, to: { uid: 'led-1', pin: 'A' }, color: '#ef4444', waypoints: [] },
+          { id: 'w-3', from: { uid: 'led-1', pin: 'K' }, to: { uid: 'stm-1', pin: 'GND_L' }, color: '#1e293b', waypoints: [] },
+        ],
+        { x: 40, y: 24, zoom: 0.72 },
+        'STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8',
       ),
   },
 ];

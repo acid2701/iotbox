@@ -192,6 +192,11 @@ pub struct Tcs3200Link {
     pub s3_pin: Option<usize>,
     pub oe_pin: Option<usize>,
     pub out_pin: Option<usize>,
+    pub s0_rail_high: bool,
+    pub s1_rail_high: bool,
+    pub s2_rail_high: bool,
+    pub s3_rail_high: bool,
+    pub oe_rail_high: bool,
     pub r: u8,
     pub g: u8,
     pub b: u8,
@@ -1397,7 +1402,7 @@ impl AvrMcu {
         // TCS3200: hasilkan gelombang kotak frekuensi sebanding komponen warna R/G/B
         if !self.tcs3200_links.is_empty() {
             for idx in 0..self.tcs3200_links.len() {
-                let pin_high = |p_opt: Option<usize>, this: &Self| -> bool {
+                let pin_high = |p_opt: Option<usize>, rail_high: bool, this: &Self| -> bool {
                     if let Some(p) = p_opt {
                         if let Some((port, bit)) = this.map_arduino_pin(p) {
                             let is_out = (this.data[port.ddr_addr] >> bit) & 1 == 1;
@@ -1405,14 +1410,15 @@ impl AvrMcu {
                                 return (this.data[port.port_addr] >> bit) & 1 == 1;
                             }
                         }
+                        return false;
                     }
-                    false
+                    rail_high
                 };
-                let s0 = pin_high(self.tcs3200_links[idx].s0_pin, self);
-                let s1 = pin_high(self.tcs3200_links[idx].s1_pin, self);
-                let s2 = pin_high(self.tcs3200_links[idx].s2_pin, self);
-                let s3 = pin_high(self.tcs3200_links[idx].s3_pin, self);
-                let oe = pin_high(self.tcs3200_links[idx].oe_pin, self);
+                let s0 = pin_high(self.tcs3200_links[idx].s0_pin, self.tcs3200_links[idx].s0_rail_high, self);
+                let s1 = pin_high(self.tcs3200_links[idx].s1_pin, self.tcs3200_links[idx].s1_rail_high, self);
+                let s2 = pin_high(self.tcs3200_links[idx].s2_pin, self.tcs3200_links[idx].s2_rail_high, self);
+                let s3 = pin_high(self.tcs3200_links[idx].s3_pin, self.tcs3200_links[idx].s3_rail_high, self);
+                let oe = pin_high(self.tcs3200_links[idx].oe_pin, self.tcs3200_links[idx].oe_rail_high, self);
                 let scale = match (s0, s1) {
                     (false, false) => 0u64,
                     (false, true) => 2,
