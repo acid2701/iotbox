@@ -1054,6 +1054,7 @@ export const App: React.FC = () => {
       rafRef.current = null;
     }
     if (engineRef.current) {
+      engineRef.current.capture_snapshot();
       refreshDebugFromEngine(engineRef.current);
       drainTraceFromEngine(engineRef.current, true);
     }
