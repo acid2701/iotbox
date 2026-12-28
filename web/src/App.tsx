@@ -202,6 +202,7 @@ export const App: React.FC = () => {
   const [serialOutput, setSerialOutput] = useState('');
   const [debugState, setDebugState] = useState<DebugState | null>(null);
   const [prevRegs, setPrevRegs] = useState<number[] | null>(null);
+  const [debugEpoch, setDebugEpoch] = useState(0);
   const [breakpoints, setBreakpoints] = useState<number[]>([]);
   const [logicEvents, setLogicEvents] = useState<LogicEvent[]>([]);
   const [protoEvents, setProtoEvents] = useState<ProtoEvent[]>([]);
@@ -898,6 +899,8 @@ export const App: React.FC = () => {
       setSimPaused(startPaused);
       simPausedRef.current = startPaused;
       setOutputTab(startPaused ? 'debug' : 'serial');
+      setDebugEpoch((e) => e + 1);
+      if (startPaused) engine.capture_snapshot();
       refreshDebugFromEngine(engine);
 
       if (startPaused) {
@@ -1076,8 +1079,55 @@ export const App: React.FC = () => {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      engine.capture_snapshot();
       refreshDebugFromEngine(engine);
       drainTraceFromEngine(engine, true);
+    }
+  }
+
+  function handleStepBack() {
+    const engine = engineRef.current;
+    if (!simRunning || !simPaused || !engine) return;
+    try {
+      const raw = engine.step_back() as string;
+      setSimState(JSON.parse(raw) as SimSnapshot);
+      refreshDebugFromEngine(engine);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Belum ada snapshot sebelumnya.');
+    }
+  }
+
+  function handleStepForward() {
+    const engine = engineRef.current;
+    if (!simRunning || !simPaused || !engine) return;
+    try {
+      const raw = engine.step_forward() as string;
+      setSimState(JSON.parse(raw) as SimSnapshot);
+      refreshDebugFromEngine(engine);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Belum ada snapshot berikutnya.');
+    }
+  }
+
+  function handleJumpSnapshot(index: number) {
+    const engine = engineRef.current;
+    if (!simRunning || !simPaused || !engine) return;
+    try {
+      const raw = engine.jump_snapshot(index) as string;
+      setSimState(JSON.parse(raw) as SimSnapshot);
+      refreshDebugFromEngine(engine);
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Gagal lompat ke snapshot.');
+    }
+  }
+
+  function handleReadMemory(start: number, len: number): Uint8Array {
+    const engine = engineRef.current;
+    if (!engine) return new Uint8Array(0);
+    try {
+      return engine.read_memory(start, len);
+    } catch {
+      return new Uint8Array(0);
     }
   }
 
@@ -1137,6 +1187,8 @@ export const App: React.FC = () => {
     setLogicCycles(0);
     setSerialOutput('');
     setPrevRegs(null);
+    setDebugEpoch((e) => e + 1);
+    if (simPausedRef.current) engine.capture_snapshot();
     refreshDebugFromEngine(engine);
     setToast('MCU direset ke t = 0.00 s');
   }
@@ -1657,8 +1709,13 @@ export const App: React.FC = () => {
               onTogglePause={handleTogglePause}
               onStep={handleStepInstruction}
               onReset={handleResetSim}
+              debugEpoch={debugEpoch}
               onAddBreakpoint={handleAddBreakpoint}
               onRemoveBreakpoint={handleRemoveBreakpoint}
+              onStepBack={handleStepBack}
+              onStepForward={handleStepForward}
+              onJumpSnapshot={handleJumpSnapshot}
+              onReadMemory={handleReadMemory}
             />
           ) : (
             <LibrariesPanel

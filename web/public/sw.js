@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kanvas-iot-v7';
+const CACHE_NAME = 'kanvas-iot-v8';
 const SHELL_URLS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/catalog/components.json', '/catalog/libraries.json'];
 
 self.addEventListener('install', (event) => {

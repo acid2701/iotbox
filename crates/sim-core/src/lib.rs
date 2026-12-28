@@ -65,6 +65,16 @@ pub struct SimSnapshot {
     pub hit_breakpoint: Option<u32>,
 }
 
+const MAX_DEBUG_HISTORY: usize = 64;
+
+#[derive(Clone)]
+struct EngineSnapshot {
+    mcu: AvrMcu,
+    lcd: Lcd1602Decoder,
+    lcd2004: Lcd1602Decoder,
+    oled: Ssd1306Decoder,
+}
+
 #[wasm_bindgen]
 pub struct SimEngine {
     mcu: AvrMcu,
@@ -72,6 +82,8 @@ pub struct SimEngine {
     lcd: Lcd1602Decoder,
     lcd2004: Lcd1602Decoder,
     oled: Ssd1306Decoder,
+    history: Vec<EngineSnapshot>,
+    history_cursor: usize,
 }
 
 #[wasm_bindgen]
@@ -109,6 +121,8 @@ impl SimEngine {
         self.lcd.reset();
         self.lcd2004.reset();
         self.oled.reset();
+        self.history.clear();
+        self.history_cursor = 0;
     }
 
     pub fn step_ms(&mut self, delta_ms: f64) -> Result<JsValue, JsValue> {
@@ -132,9 +146,46 @@ impl SimEngine {
     }
 
     pub fn get_debug_state(&self) -> Result<JsValue, JsValue> {
-        let dbg: DebugState = self.mcu.debug_state();
+        let mut dbg: DebugState = self.mcu.debug_state();
+        dbg.history_len = self.history.len();
+        dbg.history_index = if self.history.is_empty() { 0 } else { self.history_cursor };
         let json = serde_json::to_string(&dbg)
             .map_err(|e| JsValue::from_str(&format!("Gagal serialisasi debug state: {e}")))?;
+        Ok(JsValue::from_str(&json))
+    }
+
+    pub fn read_memory(&self, start: usize, len: usize) -> Vec<u8> {
+        self.mcu.read_memory(start, len)
+    }
+
+    pub fn capture_snapshot(&mut self) {
+        self.record_snapshot();
+    }
+
+    pub fn step_back(&mut self) -> Result<JsValue, JsValue> {
+        let snap = self
+            .step_back_inner()
+            .ok_or_else(|| JsValue::from_str("Tidak ada snapshot sebelumnya."))?;
+        let json = serde_json::to_string(&snap)
+            .map_err(|e| JsValue::from_str(&format!("Gagal serialisasi snapshot: {e}")))?;
+        Ok(JsValue::from_str(&json))
+    }
+
+    pub fn step_forward(&mut self) -> Result<JsValue, JsValue> {
+        let snap = self
+            .step_forward_inner()
+            .ok_or_else(|| JsValue::from_str("Tidak ada snapshot berikutnya."))?;
+        let json = serde_json::to_string(&snap)
+            .map_err(|e| JsValue::from_str(&format!("Gagal serialisasi snapshot: {e}")))?;
+        Ok(JsValue::from_str(&json))
+    }
+
+    pub fn jump_snapshot(&mut self, index: usize) -> Result<JsValue, JsValue> {
+        let snap = self
+            .jump_snapshot_inner(index)
+            .ok_or_else(|| JsValue::from_str("Indeks snapshot di luar batas."))?;
+        let json = serde_json::to_string(&snap)
+            .map_err(|e| JsValue::from_str(&format!("Gagal serialisasi snapshot: {e}")))?;
         Ok(JsValue::from_str(&json))
     }
 
@@ -162,10 +213,69 @@ impl SimEngine {
             lcd: Lcd1602Decoder::default(),
             lcd2004: Lcd1602Decoder::default(),
             oled: Ssd1306Decoder::default(),
+            history: Vec::new(),
+            history_cursor: 0,
         })
     }
 
+    pub fn record_snapshot(&mut self) {
+        if !self.history.is_empty() && self.history_cursor + 1 < self.history.len() {
+            self.history.truncate(self.history_cursor + 1);
+        }
+        if let Some(last) = self.history.last() {
+            if last.mcu.cycles == self.mcu.cycles && last.mcu.pc == self.mcu.pc {
+                return;
+            }
+        }
+        self.history.push(EngineSnapshot {
+            mcu: self.mcu.clone(),
+            lcd: self.lcd.clone(),
+            lcd2004: self.lcd2004.clone(),
+            oled: self.oled.clone(),
+        });
+        if self.history.len() > MAX_DEBUG_HISTORY {
+            self.history.remove(0);
+        }
+        self.history_cursor = self.history.len() - 1;
+    }
+
+    fn apply_snapshot(&mut self, index: usize) -> Option<SimSnapshot> {
+        let snap = self.history.get(index)?.clone();
+        self.mcu = snap.mcu;
+        self.lcd = snap.lcd;
+        self.lcd2004 = snap.lcd2004;
+        self.oled = snap.oled;
+        self.history_cursor = index;
+        // Skip draining serial/I2C agar rewind tidak menduplikasi output.
+        Some(self.finish_step_snapshot(false))
+    }
+
+    pub fn step_back_inner(&mut self) -> Option<SimSnapshot> {
+        if self.history.is_empty() || self.history_cursor == 0 {
+            return None;
+        }
+        self.apply_snapshot(self.history_cursor - 1)
+    }
+
+    pub fn step_forward_inner(&mut self) -> Option<SimSnapshot> {
+        if self.history_cursor + 1 >= self.history.len() {
+            return None;
+        }
+        self.apply_snapshot(self.history_cursor + 1)
+    }
+
+    pub fn jump_snapshot_inner(&mut self, index: usize) -> Option<SimSnapshot> {
+        if index >= self.history.len() {
+            return None;
+        }
+        self.apply_snapshot(index)
+    }
+
     pub fn step_ms_inner(&mut self, delta_ms: f64) -> SimSnapshot {
+        // Jika lanjut eksekusi dari posisi rewind, buang cabang masa depan.
+        if !self.history.is_empty() && self.history_cursor + 1 < self.history.len() {
+            self.history.truncate(self.history_cursor + 1);
+        }
         // Batasi maksimal 50 ms per frame agar tab browser tetap responsif
         let clamped_ms = delta_ms.clamp(0.1, 50.0);
         let target_cycles = (clamped_ms * 16_000.0).round() as u64;
@@ -173,38 +283,49 @@ impl SimEngine {
         // Selesaikan netlist sebelum langkah CPU agar tegangan tombol/sensor terbaca
         self.netlist.solve(&mut self.mcu);
         self.mcu.step_cycles(target_cycles);
-        self.finish_step_snapshot()
+        let snap = self.finish_step_snapshot(true);
+        if snap.hit_breakpoint.is_some() {
+            self.record_snapshot();
+        }
+        snap
     }
 
     pub fn step_instruction_inner(&mut self) -> SimSnapshot {
+        if self.history.is_empty() {
+            self.record_snapshot();
+        }
         self.netlist.solve(&mut self.mcu);
         self.mcu.step_one_instruction();
-        self.finish_step_snapshot()
+        let snap = self.finish_step_snapshot(true);
+        self.record_snapshot();
+        snap
     }
 
-    fn finish_step_snapshot(&mut self) -> SimSnapshot {
+    fn finish_step_snapshot(&mut self, live: bool) -> SimSnapshot {
         // Selesaikan netlist setelah langkah CPU untuk menangkap perubahan pin output
         let solved = self.netlist.solve(&mut self.mcu);
 
         // Proses transaksi I2C/TWI ke decoder LCD 16x2 (0x27/0x3F) & OLED SSD1306 (0x3C/0x3D)
         // hanya ketika modul benar-benar tersambung ke pin SDA/SCL MCU.
-        let i2c_tx = self.mcu.take_i2c_transactions();
-        for (addr, bytes) in i2c_tx {
-            match addr {
-                0x27 | 0x3F if self.mcu.has_lcd1602 || self.mcu.has_lcd2004 => {
-                    for b in bytes {
-                        if self.mcu.has_lcd1602 {
-                            self.lcd.write_i2c_byte(b);
-                        }
-                        if self.mcu.has_lcd2004 {
-                            self.lcd2004.write_i2c_byte(b);
+        if live {
+            let i2c_tx = self.mcu.take_i2c_transactions();
+            for (addr, bytes) in i2c_tx {
+                match addr {
+                    0x27 | 0x3F if self.mcu.has_lcd1602 || self.mcu.has_lcd2004 => {
+                        for b in bytes {
+                            if self.mcu.has_lcd1602 {
+                                self.lcd.write_i2c_byte(b);
+                            }
+                            if self.mcu.has_lcd2004 {
+                                self.lcd2004.write_i2c_byte(b);
+                            }
                         }
                     }
+                    0x3C | 0x3D if self.mcu.has_oled_ssd1306 => {
+                        self.oled.write_transaction(&bytes);
+                    }
+                    _ => {}
                 }
-                0x3C | 0x3D if self.mcu.has_oled_ssd1306 => {
-                    self.oled.write_transaction(&bytes);
-                }
-                _ => {}
             }
         }
 
@@ -334,8 +455,12 @@ impl SimEngine {
             }
         }
 
-        let tx_bytes = self.mcu.take_serial_tx();
-        let serial_out = String::from_utf8_lossy(&tx_bytes).into_owned();
+        let serial_out = if live {
+            let tx_bytes = self.mcu.take_serial_tx();
+            String::from_utf8_lossy(&tx_bytes).into_owned()
+        } else {
+            String::new()
+        };
         let pin13 = self.mcu.pin_state(13);
 
         SimSnapshot {
@@ -838,5 +963,69 @@ mod tests {
         assert!(engine.mcu.tcs3200_links[0].s0_rail_high);
         assert!(engine.mcu.tcs3200_links[0].s1_rail_high);
         assert!(engine.mcu.tcs3200_links[0].next_toggle_cyc > 0);
+    }
+
+    #[test]
+    fn ram_hex_dump_reads_sram_and_clamps_bounds() {
+        // LDI r16, 0x5A (0xE50A); STS 0x0100, r16 (0x9300, 0x0100); RJMP -1 (0xCFFF)
+        let hex = to_intel_hex(&[0xE50A, 0x9300, 0x0100, 0xCFFF]);
+        let circuit = r#"{"components":[{"uid":"uno-1","typeId":"UNO","props":{}}],"wires":[]}"#;
+        let mut engine = SimEngine::new_inner("arduino:avr:uno", &hex, circuit).unwrap();
+
+        let dbg = engine.mcu.debug_state();
+        assert_eq!(dbg.sram_start, 0x0100);
+        assert_eq!(dbg.data_len, 0x0900);
+
+        engine.step_instruction_inner(); // LDI r16, 0x5A
+        engine.step_instruction_inner(); // STS 0x0100, r16
+
+        let sram = engine.read_memory(0x0100, 8);
+        assert_eq!(sram.len(), 8);
+        assert_eq!(sram[0], 0x5A);
+
+        // Clamp past end of data space without panic
+        let tail = engine.read_memory(0x08FC, 64);
+        assert_eq!(tail.len(), 4);
+        assert!(engine.read_memory(0x0900, 16).is_empty());
+    }
+
+    #[test]
+    fn time_travel_step_back_forward_restores_cpu_and_sram() {
+        // LDI r16, 0x42 (0xE402); STS 0x0102, r16 (0x9300, 0x0102); INC r16 (0x9503); STS 0x0102, r16; RJMP -1
+        let hex = to_intel_hex(&[0xE402, 0x9300, 0x0102, 0x9503, 0x9300, 0x0102, 0xCFFF]);
+        let circuit = r#"{"components":[{"uid":"uno-1","typeId":"UNO","props":{}}],"wires":[]}"#;
+        let mut engine = SimEngine::new_inner("arduino:avr:uno", &hex, circuit).unwrap();
+
+        engine.step_instruction_inner(); // snapshot 0 (t=0) -> 1 (r16=0x42)
+        engine.step_instruction_inner(); // snapshot 2 (sram[0x0102]=0x42)
+        engine.step_instruction_inner(); // snapshot 3 (r16=0x43)
+        engine.step_instruction_inner(); // snapshot 4 (sram[0x0102]=0x43)
+
+        assert_eq!(engine.history.len(), 5);
+        assert_eq!(engine.mcu.debug_state().regs[16], 0x43);
+        assert_eq!(engine.read_memory(0x0102, 1)[0], 0x43);
+
+        // Seed pending serial TX and ensure step_back does not drain/duplicate it
+        let snap_back = engine.step_back_inner().unwrap();
+        assert!(snap_back.serial_out.is_empty());
+        assert_eq!(engine.history_cursor, 3);
+        assert_eq!(engine.mcu.debug_state().regs[16], 0x43);
+        assert_eq!(engine.read_memory(0x0102, 1)[0], 0x42);
+
+        let _ = engine.step_back_inner().unwrap(); // cursor 2
+        let _ = engine.step_back_inner().unwrap(); // cursor 1
+        assert_eq!(engine.mcu.debug_state().regs[16], 0x42);
+        assert_eq!(engine.read_memory(0x0102, 1)[0], 0x00);
+
+        let _ = engine.step_forward_inner().unwrap(); // cursor 2
+        assert_eq!(engine.read_memory(0x0102, 1)[0], 0x42);
+
+        let _ = engine.jump_snapshot_inner(4).unwrap(); // cursor 4
+        assert_eq!(engine.read_memory(0x0102, 1)[0], 0x43);
+
+        // Reset clears history cleanly
+        engine.reset();
+        assert!(engine.history.is_empty());
+        assert_eq!(engine.history_cursor, 0);
     }
 }

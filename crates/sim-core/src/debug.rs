@@ -39,6 +39,10 @@ pub struct DebugState {
     pub halted: bool,
     pub hit_breakpoint: Option<u32>,
     pub breakpoints: Vec<u32>,
+    pub data_len: u32,
+    pub sram_start: u32,
+    pub history_index: usize,
+    pub history_len: usize,
 }
 
 /// Disassembler ringkas untuk instruksi AVR umum agar panel Debug mudah dibaca.

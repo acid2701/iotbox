@@ -3,6 +3,7 @@ use crate::peripherals::{
     build_dht11_waveform, build_dht22_waveform, build_ds18b20_scratchpad, build_nmea_pair, Bh1750State, Bme280State, Ina219State, Max7219Decoder, Mfrc522State, Mpu6050State, RtcDs3231State, SdCardState, St7735Decoder, Tm1637Decoder,
 };
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum McuKind {
@@ -23,6 +24,13 @@ impl McuKind {
         match self {
             Self::Atmega328p => 32 * 1024,
             Self::Atmega2560 => 256 * 1024,
+        }
+    }
+
+    pub fn sram_start(self) -> usize {
+        match self {
+            Self::Atmega328p => 0x0100,
+            Self::Atmega2560 => 0x0200,
         }
     }
 
@@ -447,9 +455,10 @@ pub struct WaterTankLink {
     pub last_cyc: u64,
 }
 
+#[derive(Clone)]
 pub struct AvrMcu {
     pub kind: McuKind,
-    flash: Vec<u16>,
+    flash: Arc<Vec<u16>>,
     data: Vec<u8>,
     pub pc: usize, // word address
     pub cycles: u64,
@@ -515,7 +524,7 @@ impl AvrMcu {
     pub fn new(kind: McuKind, flash: Vec<u16>) -> Self {
         let mut mcu = Self {
             kind,
-            flash,
+            flash: Arc::new(flash),
             data: vec![0u8; kind.ram_end()],
             pc: 0,
             cycles: 0,
@@ -798,7 +807,20 @@ impl AvrMcu {
             halted: self.halted,
             hit_breakpoint: self.hit_breakpoint,
             breakpoints: self.breakpoints.iter().map(|&w| (w * 2) as u32).collect(),
+            data_len: self.data.len() as u32,
+            sram_start: self.kind.sram_start() as u32,
+            history_index: 0,
+            history_len: 0,
         }
+    }
+
+    /// Membaca jendela ruang data (register, I/O, SRAM) secara aman untuk hex dump.
+    pub fn read_memory(&self, start: usize, len: usize) -> Vec<u8> {
+        if start >= self.data.len() || len == 0 {
+            return Vec::new();
+        }
+        let end = start.saturating_add(len.min(512)).min(self.data.len());
+        self.data[start..end].to_vec()
     }
 
     fn track_pin_edges(&mut self) {
