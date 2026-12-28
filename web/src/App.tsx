@@ -1822,6 +1822,8 @@ export const App: React.FC = () => {
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         auth={auth}
+        authError={authError}
+        onClearAuthError={() => setAuthError(null)}
         onBack={() => navigateTo('/')}
         onAuthChanged={() => void refreshAuth()}
       />

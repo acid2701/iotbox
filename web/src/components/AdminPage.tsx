@@ -18,6 +18,8 @@ import {
 import {
   BrandCircuitIcon,
   CheckIcon,
+  CloseIcon,
+  CopyIcon,
   MoonIcon,
   SearchIcon,
   ShieldIcon,
@@ -29,6 +31,8 @@ interface AdminPageProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   auth: AuthMeResponse | null;
+  authError?: string | null;
+  onClearAuthError?: () => void;
   onBack: () => void;
   onAuthChanged: () => void;
 }
@@ -39,6 +43,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   theme,
   onToggleTheme,
   auth,
+  authError,
+  onClearAuthError,
   onBack,
   onAuthChanged,
 }) => {
@@ -55,6 +61,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [copiedUri, setCopiedUri] = useState<string | null>(null);
 
   const isAdmin = auth?.user?.role === 'superadmin';
 
@@ -143,6 +150,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   }
 
   const returnTo = encodeURIComponent('/admin');
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://iot.hellocids.my.id';
+  const callbackUrls = [
+    { label: 'Google Callback URL', url: `${origin}/api/v1/auth/oauth/google/callback` },
+    { label: 'GitHub Callback URL', url: `${origin}/api/v1/auth/oauth/github/callback` },
+  ];
+
+  async function handleCopyUri(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUri(url);
+      window.setTimeout(() => setCopiedUri((prev) => (prev === url ? null : prev)), 1800);
+    } catch {
+      setError('Gagal menyalin URL callback ke clipboard.');
+    }
+  }
 
   return (
     <div className="admin-shell">
@@ -174,6 +196,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <BrandCircuitIcon size={28} className="brand-icon" />
             <h1>Akses Superadmin Terbatas</h1>
             <p>Masuk dengan akun superadmin yang terdaftar untuk mengelola pengguna, OAuth, rate limit, dan audit log.</p>
+            {authError && (
+              <div className="status-banner is-error admin-auth-error" role="alert">
+                <span>{authError}</span>
+                {onClearAuthError && (
+                  <button
+                    type="button"
+                    className="mini-btn icon-btn"
+                    aria-label="Tutup pesan error login"
+                    onClick={onClearAuthError}
+                  >
+                    <CloseIcon size={13} />
+                  </button>
+                )}
+              </div>
+            )}
             <div className="auth-provider-list">
               {auth?.oauthProviders.google && (
                 <a className="btn-primary auth-provider-btn" href={`/api/v1/auth/oauth/google/start?return_to=${returnTo}`}>
@@ -213,9 +250,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             )}
 
-            {error && (
-              <div className="status-banner is-error" role="alert">
-                <span>{error}</span>
+            {(authError || error) && (
+              <div className="status-banner is-error admin-auth-error" role="alert">
+                <span>{error ?? authError}</span>
+                {!error && authError && onClearAuthError && (
+                  <button
+                    type="button"
+                    className="mini-btn icon-btn"
+                    aria-label="Tutup pesan error login"
+                    onClick={onClearAuthError}
+                  >
+                    <CloseIcon size={13} />
+                  </button>
+                )}
               </div>
             )}
             {notice && (
@@ -384,6 +431,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   <p className="modal-sub">
                     Rahasia Client Secret disimpan terenkripsi <strong>AES-256-GCM</strong> di SQLite. Nilai rahasia yang sudah tersimpan disamarkan dan tidak pernah dikirim ulang ke browser.
                   </p>
+
+                  <div className="admin-callback-box">
+                    <span className="field-label">URL Callback (Authorization Redirect URI)</span>
+                    {callbackUrls.map((cb) => (
+                      <div key={cb.url} className="admin-callback-row">
+                        <div className="admin-callback-meta">
+                          <span className="admin-muted">{cb.label}</span>
+                          <code className="admin-code admin-callback-uri">{cb.url}</code>
+                        </div>
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() => void handleCopyUri(cb.url)}
+                        >
+                          {copiedUri === cb.url ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
+                          <span>{copiedUri === cb.url ? 'Tersalin' : 'Salin'}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
 
                   <div className="admin-form-grid">
                     {settings.map((item) => {

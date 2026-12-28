@@ -3,14 +3,21 @@ use aes_gcm::{
     Aes256Gcm, Nonce,
 };
 use axum::http::{header, HeaderMap, HeaderValue};
-use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use base64::{engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD as B64_URL}, Engine as _};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 pub const GUEST_COOKIE_NAME: &str = "iot_guest";
 pub const SESSION_COOKIE_NAME: &str = "iot_session";
+pub const OAUTH_STATE_COOKIE_NAME: &str = "iot_oauth_state";
 pub const GUEST_COOKIE_MAX_AGE: i64 = 365 * 24 * 3600;
 pub const SESSION_COOKIE_MAX_AGE: i64 = 14 * 24 * 3600;
+pub const OAUTH_STATE_COOKIE_MAX_AGE: i64 = 600;
+
+pub fn pkce_code_challenge_s256(verifier: &str) -> String {
+    let digest = Sha256::digest(verifier.as_bytes());
+    B64_URL.encode(digest)
+}
 
 pub fn sha256_hex(input: &str) -> String {
     let mut hasher = Sha256::new();
@@ -218,5 +225,14 @@ mod tests {
         assert_eq!(sanitize_return_to(Some("/admin")), "/admin");
         assert_eq!(sanitize_return_to(Some("//evil.com")), "/");
         assert_eq!(sanitize_return_to(Some("https://evil.com")), "/");
+    }
+
+    #[test]
+    fn pkce_s256_matches_rfc7636_vector() {
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        assert_eq!(
+            pkce_code_challenge_s256(verifier),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
     }
 }

@@ -83,6 +83,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   className="auth-avatar"
                   width={40}
                   height={40}
+                  referrerPolicy="no-referrer"
                 />
               ) : (
                 <div className="auth-avatar auth-avatar-fallback" aria-hidden="true">

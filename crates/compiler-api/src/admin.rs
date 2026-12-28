@@ -168,72 +168,17 @@ pub async fn admin_update_user_handler(
         }
     }
 
-    let result = state.projects.with_conn(|conn| -> Result<(), (StatusCode, &'static str)> {
-        let existing: Option<(String, String, i64)> = conn
-            .query_row(
-                "SELECT email, role, disabled FROM users WHERE id = ?1",
-                params![target_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()
-            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Gagal membaca pengguna."))?;
-        let Some((target_email, cur_role, cur_disabled)) = existing else {
-            return Err((StatusCode::NOT_FOUND, "Pengguna tidak ditemukan."));
-        };
-
-        let next_role = body.role.as_deref().unwrap_or(&cur_role);
-        let next_disabled = body.disabled.unwrap_or(cur_disabled != 0);
-
-        if target_id == admin.id && (next_role != "superadmin" || next_disabled) {
-            return Err((
-                StatusCode::BAD_REQUEST,
-                "Tidak bisa menurunkan role atau menonaktifkan akun sendiri.",
-            ));
-        }
-
-        if cur_role == "superadmin" && (next_role != "superadmin" || next_disabled) {
-            let active_admins: i64 = conn
-                .query_row(
-                    "SELECT COUNT(*) FROM users WHERE role = 'superadmin' AND disabled = 0",
-                    [],
-                    |r| r.get(0),
-                )
-                .unwrap_or(0);
-            if active_admins <= 1 {
-                return Err((
-                    StatusCode::BAD_REQUEST,
-                    "Minimal harus ada satu superadmin aktif.",
-                ));
-            }
-        }
-
-        conn.execute(
-            "UPDATE users SET role = ?1, disabled = ?2 WHERE id = ?3",
-            params![next_role, if next_disabled { 1 } else { 0 }, target_id],
-        )
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Gagal memperbarui pengguna."))?;
-
-        if next_disabled {
-            let _ = conn.execute("DELETE FROM sessions WHERE user_id = ?1", params![target_id]);
-        }
-
-        let detail = json!({
-            "targetEmail": target_email,
-            "role": next_role,
-            "disabled": next_disabled,
-        })
-        .to_string();
-        record_audit(
+    let result = state.projects.with_conn(|conn| {
+        apply_admin_user_update(
             conn,
-            Some(&admin.id),
-            Some(&admin.email),
-            "admin.user.update",
-            Some(&target_id),
-            Some(&detail),
-            Some(&ip),
+            &admin.id,
+            &admin.email,
+            &target_id,
+            body.role.as_deref(),
+            body.disabled,
+            &ip,
             &now,
-        );
-        Ok(())
+        )
     });
 
     match result {
@@ -360,4 +305,125 @@ pub async fn admin_audit_logs_handler(
         .projects
         .with_conn(|conn| list_audit_logs(conn, lim).unwrap_or_default());
     Ok(Json(logs))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_admin_user_update(
+    conn: &rusqlite::Connection,
+    admin_id: &str,
+    admin_email: &str,
+    target_id: &str,
+    role: Option<&str>,
+    disabled: Option<bool>,
+    ip: &str,
+    now: &str,
+) -> Result<(), (StatusCode, &'static str)> {
+    let existing: Option<(String, String, i64)> = conn
+        .query_row(
+            "SELECT email, role, disabled FROM users WHERE id = ?1",
+            params![target_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Gagal membaca pengguna."))?;
+    let Some((target_email, cur_role, cur_disabled)) = existing else {
+        return Err((StatusCode::NOT_FOUND, "Pengguna tidak ditemukan."));
+    };
+
+    let next_role = role.unwrap_or(&cur_role);
+    let next_disabled = disabled.unwrap_or(cur_disabled != 0);
+
+    if target_id == admin_id && (next_role != "superadmin" || next_disabled) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Tidak bisa menurunkan role atau menonaktifkan akun sendiri.",
+        ));
+    }
+
+    if cur_role == "superadmin" && (next_role != "superadmin" || next_disabled) {
+        let active_admins: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM users WHERE role = 'superadmin' AND disabled = 0",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if active_admins <= 1 {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Minimal harus ada satu superadmin aktif.",
+            ));
+        }
+    }
+
+    conn.execute(
+        "UPDATE users SET role = ?1, disabled = ?2 WHERE id = ?3",
+        params![next_role, if next_disabled { 1 } else { 0 }, target_id],
+    )
+    .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Gagal memperbarui pengguna."))?;
+
+    if next_disabled {
+        let _ = conn.execute("DELETE FROM sessions WHERE user_id = ?1", params![target_id]);
+    }
+
+    let detail = json!({
+        "targetEmail": target_email,
+        "role": next_role,
+        "disabled": next_disabled,
+    })
+    .to_string();
+    record_audit(
+        conn,
+        Some(admin_id),
+        Some(admin_email),
+        "admin.user.update",
+        Some(target_id),
+        Some(&detail),
+        Some(ip),
+        now,
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::projects::ProjectStore;
+
+    fn seed_user(conn: &rusqlite::Connection, id: &str, email: &str, role: &str) {
+        conn.execute(
+            "INSERT INTO users (id, email, name, avatar_url, provider, provider_sub, role, disabled, created_at, last_login_at)
+             VALUES (?1, ?2, ?1, NULL, 'google', ?1, ?3, 0, '2026-12-29T00:00:00Z', '2026-12-29T00:00:00Z')",
+            params![id, email, role],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn admin_anti_lockout_and_session_revoke() {
+        let store = ProjectStore::open_in_memory().unwrap();
+        store.with_conn(|c| {
+            seed_user(c, "adm1", "a1@example.com", "superadmin");
+            seed_user(c, "adm2", "a2@example.com", "superadmin");
+            c.execute(
+                "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES ('tok2', 'adm2', 9999999999, '2026-12-29T00:00:00Z')",
+                [],
+            )
+            .unwrap();
+
+            let self_demote = apply_admin_user_update(c, "adm1", "a1@example.com", "adm1", Some("user"), None, "127.0.0.1", "2026-12-29T00:01:00Z");
+            assert!(self_demote.is_err());
+
+            let disable_other = apply_admin_user_update(c, "adm1", "a1@example.com", "adm2", None, Some(true), "127.0.0.1", "2026-12-29T00:02:00Z");
+            assert!(disable_other.is_ok());
+
+            let left_sessions: i64 = c
+                .query_row("SELECT COUNT(*) FROM sessions WHERE user_id = 'adm2'", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(left_sessions, 0);
+
+            let last_admin = apply_admin_user_update(c, "adm2", "a2@example.com", "adm1", Some("user"), None, "127.0.0.1", "2026-12-29T00:03:00Z");
+            assert!(last_admin.is_err());
+        });
+    }
 }
