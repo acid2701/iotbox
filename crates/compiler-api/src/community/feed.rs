@@ -870,4 +870,3 @@ pub async fn delete_comment_handler(
         Ok(Json(json!({ "ok": true, "commentsCount": count })))
     })
 }
-

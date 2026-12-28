@@ -345,6 +345,10 @@ export interface DebugState {
   halted: boolean;
   hitBreakpoint: number | null;
   breakpoints: number[];
+  dataLen?: number;
+  sramStart?: number;
+  historyIndex?: number;
+  historyLen?: number;
 }
 
 // --- Fase 7: Feed Karya & Kelas / Komunitas ---

@@ -639,4 +639,3 @@ pub async fn remove_class_member_handler(
         Ok(Json(json!({ "ok": true })))
     })
 }
-
