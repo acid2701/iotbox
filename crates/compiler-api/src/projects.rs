@@ -114,7 +114,8 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
              provider TEXT NOT NULL,
              guest_id_hash TEXT,
              return_to TEXT NOT NULL,
-             expires_at INTEGER NOT NULL
+             expires_at INTEGER NOT NULL,
+             pkce_verifier TEXT
          );
 
          CREATE TABLE IF NOT EXISTS app_settings (
@@ -217,6 +218,7 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
     ensure_column(conn, "projects", "guest_id_hash", "TEXT")?;
     ensure_column(conn, "projects", "owner_id", "TEXT")?;
     ensure_column(conn, "projects", "visibility", "TEXT NOT NULL DEFAULT 'unlisted'")?;
+    ensure_column(conn, "oauth_states", "pkce_verifier", "TEXT")?;
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_projects_guest_id ON projects(guest_id_hash);
          CREATE INDEX IF NOT EXISTS idx_projects_owner_id ON projects(owner_id);

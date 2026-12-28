@@ -344,3 +344,34 @@ pub fn list_audit_logs(conn: &Connection, limit: usize) -> rusqlite::Result<Vec<
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::projects::ProjectStore;
+
+    #[test]
+    fn settings_encrypts_masks_and_checks_oauth_ready() {
+        let store = ProjectStore::open_in_memory().unwrap();
+        let key = MasterKey::test_key();
+        store.with_conn(|c| {
+            assert!(!oauth_provider_ready(c, "google", &key));
+            upsert_setting(c, "oauth_google_enabled", Some("true"), &key, "a@example.com", "2026-12-29T00:00:00Z").unwrap();
+            upsert_setting(c, "oauth_google_client_id", Some("cid-123"), &key, "a@example.com", "2026-12-29T00:00:00Z").unwrap();
+            assert!(!oauth_provider_ready(c, "google", &key));
+            upsert_setting(c, "oauth_google_client_secret", Some("supersecret9876"), &key, "a@example.com", "2026-12-29T00:00:00Z").unwrap();
+            assert!(oauth_provider_ready(c, "google", &key));
+
+            let raw_stored: String = c
+                .query_row("SELECT value_enc FROM app_settings WHERE key = 'oauth_google_client_secret'", [], |r| r.get(0))
+                .unwrap();
+            assert_ne!(raw_stored, "supersecret9876");
+
+            let items = list_admin_settings(c, &key);
+            let sec_item = items.iter().find(|i| i.key == "oauth_google_client_secret").unwrap();
+            assert!(sec_item.value.is_none());
+            assert!(sec_item.has_value);
+            assert_eq!(sec_item.masked, "••••9876");
+        });
+    }
+}
