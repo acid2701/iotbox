@@ -660,6 +660,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   const totalParts = bom.reduce((sum, item) => sum + item.qty, 0);
   const isMega = board === 'arduino:avr:mega';
+  const isNonAvr = !board.startsWith('arduino:avr:');
 
   return (
     <div
@@ -743,7 +744,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <button
               type="button"
               className="btn-primary"
-              disabled={flashing || !usbSupported || isMega}
+              disabled={flashing || !usbSupported || isMega || isNonAvr}
               onClick={onFlashUsb}
             >
               <UsbIcon size={14} />
@@ -780,6 +781,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           {isMega && (
             <div className="status-banner is-warn" role="status">
               <span>Flash USB otomatis untuk Arduino Mega (STK500v2) belum didukung; gunakan Uno atau Nano (STK500v1).</span>
+            </div>
+          )}
+          {isNonAvr && (
+            <div className="status-banner is-warn" role="status">
+              <span>Flash USB otomatis hanya untuk Arduino AVR (STK500v1). Untuk board ini, unduh berkas firmware (<code>.bin</code> / <code>.uf2</code>) lalu flash secara manual.</span>
             </div>
           )}
           {flashing && (

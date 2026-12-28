@@ -8,7 +8,18 @@ interface SchematicThumbProps {
 }
 
 function isBoardType(t: string): boolean {
-  return t === 'UNO' || t === 'NANO' || t === 'MEGA' || t === 'NODEMCU';
+  return (
+    t === 'UNO' ||
+    t === 'NANO' ||
+    t === 'MEGA' ||
+    t === 'NODEMCU' ||
+    t === 'ESP32_DEVKIT' ||
+    t === 'ESP32_CAM' ||
+    t === 'WEMOS_D1_MINI' ||
+    t === 'RPI_PICO' ||
+    t === 'RPI_4' ||
+    t === 'STM32_BLUEPILL'
+  );
 }
 
 export const SchematicThumb: React.FC<SchematicThumbProps> = ({ thumb, title, className }) => {

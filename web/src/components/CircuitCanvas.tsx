@@ -25,13 +25,62 @@ import {
 
 const KEYPAD_KEYS = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
 
-const SENSOR_SLIDERS: Record<string, { prop: string; label: string; min: number; max: number; unit: string; def: number }> = {
-  HCSR04: { prop: 'distance', label: 'Jarak', min: 2, max: 400, unit: 'cm', def: 42 },
-  SOIL_MOISTURE: { prop: 'moisture', label: 'Lembab', min: 0, max: 100, unit: '%', def: 40 },
-  MQ2: { prop: 'gas', label: 'Gas', min: 0, max: 100, unit: '%', def: 20 },
-  FLAME_SENSOR: { prop: 'flame', label: 'Api', min: 0, max: 100, unit: '%', def: 0 },
-  RAIN_SENSOR: { prop: 'rain', label: 'Hujan', min: 0, max: 100, unit: '%', def: 0 },
-  SOUND_SENSOR: { prop: 'sound', label: 'Suara', min: 0, max: 100, unit: '%', def: 15 },
+interface SliderCfg {
+  prop: string;
+  label: string;
+  min: number;
+  max: number;
+  step?: number;
+  unit: string;
+  def: number;
+}
+
+const SENSOR_SLIDERS: Record<string, SliderCfg[]> = {
+  HCSR04: [{ prop: 'distance', label: 'Jarak', min: 2, max: 400, unit: 'cm', def: 42 }],
+  DHT11: [
+    { prop: 'temperature', label: 'Suhu', min: 0, max: 50, unit: '°C', def: 27 },
+    { prop: 'humidity', label: 'Lembab', min: 20, max: 90, unit: '%', def: 60 },
+  ],
+  MPU6050: [
+    { prop: 'pitch', label: 'Pitch', min: -90, max: 90, unit: '°', def: 0 },
+    { prop: 'roll', label: 'Roll', min: -90, max: 90, unit: '°', def: 0 },
+  ],
+  SOIL_MOISTURE: [{ prop: 'moisture', label: 'Lembab', min: 0, max: 100, unit: '%', def: 40 }],
+  MQ2: [{ prop: 'gas', label: 'Gas', min: 0, max: 100, unit: '%', def: 20 }],
+  FLAME_SENSOR: [{ prop: 'flame', label: 'Api', min: 0, max: 100, unit: '%', def: 0 }],
+  RAIN_SENSOR: [{ prop: 'rain', label: 'Hujan', min: 0, max: 100, unit: '%', def: 0 }],
+  SOUND_SENSOR: [{ prop: 'sound', label: 'Suara', min: 0, max: 100, unit: '%', def: 15 }],
+  JOYSTICK: [
+    { prop: 'joyX', label: 'X', min: 0, max: 100, unit: '%', def: 50 },
+    { prop: 'joyY', label: 'Y', min: 0, max: 100, unit: '%', def: 50 },
+  ],
+  WATER_TANK: [{ prop: 'level', label: 'Air', min: 0, max: 100, unit: '%', def: 45 }],
+  LM2596: [{ prop: 'vout', label: 'Vout', min: 1.5, max: 12, step: 0.5, unit: 'V', def: 5 }],
+  SOLAR_PANEL: [{ prop: 'voltage', label: 'Surya', min: 0, max: 6, step: 0.5, unit: 'V', def: 5 }],
+  DHT22: [
+    { prop: 'temperature', label: 'Suhu', min: -40, max: 80, step: 0.5, unit: '°C', def: 26.5 },
+    { prop: 'humidity', label: 'Lembab', min: 0, max: 100, step: 0.5, unit: '%', def: 55 },
+  ],
+  BME280: [
+    { prop: 'temperature', label: 'Suhu', min: -40, max: 85, step: 0.5, unit: '°C', def: 26.5 },
+    { prop: 'humidity', label: 'Lembab', min: 0, max: 100, step: 1, unit: '%', def: 58 },
+    { prop: 'pressure', label: 'Tekanan', min: 300, max: 1100, step: 1, unit: 'hPa', def: 1013 },
+  ],
+  BH1750: [{ prop: 'lux', label: 'Cahaya', min: 0, max: 50000, step: 50, unit: 'lux', def: 320 }],
+  INA219: [
+    { prop: 'voltage', label: 'Vbus', min: 0, max: 26, step: 0.5, unit: 'V', def: 5 },
+    { prop: 'current', label: 'Arus', min: 0, max: 3200, step: 10, unit: 'mA', def: 250 },
+  ],
+  DS18B20: [{ prop: 'temperature', label: 'Suhu', min: -55, max: 125, step: 0.5, unit: '°C', def: 26.5 }],
+  TCS3200: [
+    { prop: 'red', label: 'R', min: 0, max: 255, step: 1, unit: '', def: 180 },
+    { prop: 'green', label: 'G', min: 0, max: 255, step: 1, unit: '', def: 120 },
+    { prop: 'blue', label: 'B', min: 0, max: 255, step: 1, unit: '', def: 90 },
+  ],
+  GPS_NEO6M: [
+    { prop: 'lat', label: 'Lat', min: -90, max: 90, step: 0.01, unit: '°', def: -6.21 },
+    { prop: 'lon', label: 'Lon', min: -180, max: 180, step: 0.01, unit: '°', def: 106.85 },
+  ],
 };
 
 function voltageToWireColor(v: number | undefined, fallback: string): string {
@@ -664,11 +713,10 @@ export const CircuitCanvas: React.FC<Props> = ({
                 {selectedComp.props.pressed ? 'Lepas' : 'Tahan'}
               </button>
             )}
-            {SENSOR_SLIDERS[selectedComp.typeId] && (() => {
-              const cfg = SENSOR_SLIDERS[selectedComp.typeId];
+            {SENSOR_SLIDERS[selectedComp.typeId]?.map((cfg) => {
               const cur = Number(selectedComp.props[cfg.prop] ?? cfg.def);
               return (
-                <label className="inline-range">
+                <label key={cfg.prop} className="inline-range">
                   <span className="mono-num">
                     {cfg.label}: {cur}{cfg.unit}
                   </span>
@@ -676,6 +724,7 @@ export const CircuitCanvas: React.FC<Props> = ({
                     type="range"
                     min={cfg.min}
                     max={cfg.max}
+                    step={cfg.step ?? 1}
                     value={cur}
                     onChange={(e) => {
                       const val = Number(e.target.value);
@@ -689,7 +738,7 @@ export const CircuitCanvas: React.FC<Props> = ({
                   />
                 </label>
               );
-            })()}
+            })}
             {(selectedComp.typeId === 'PIR' || selectedComp.typeId === 'IR_SENSOR') && (() => {
               const key = selectedComp.typeId === 'PIR' ? 'motion' : 'detected';
               const active = Boolean(selectedComp.props[key]);
@@ -716,11 +765,17 @@ export const CircuitCanvas: React.FC<Props> = ({
                   <button
                     key={k}
                     type="button"
-                    className="keypad-mini-btn"
+                    className={`keypad-mini-btn ${selectedComp.props.pressedKey === k ? 'is-active' : ''}`}
                     onClick={() => {
-                      onInteractProp?.(selectedComp.uid, 'pressedKey', k);
+                      const uid = selectedComp.uid;
+                      onUpdateComponent(uid, { props: { ...selectedComp.props, pressedKey: k } }, `kp:${uid}`);
+                      onInteractProp?.(uid, 'pressedKey', k);
                       window.setTimeout(() => {
-                        onInteractProp?.(selectedComp.uid, 'pressedKey', '');
+                        const latest = compMap.get(uid);
+                        if (latest) {
+                          onUpdateComponent(uid, { props: { ...latest.props, pressedKey: '' } }, `kp:${uid}`);
+                        }
+                        onInteractProp?.(uid, 'pressedKey', '');
                       }, 220);
                     }}
                   >
@@ -728,6 +783,189 @@ export const CircuitCanvas: React.FC<Props> = ({
                   </button>
                 ))}
               </div>
+            )}
+            {selectedComp.typeId === 'DIP_SWITCH' && (
+              <div className="inline-swatches" role="group" aria-label="Saklar DIP 4-channel">
+                {[1, 2, 3, 4].map((ch) => {
+                  const key = `sw${ch}`;
+                  const on = Boolean(selectedComp.props[key]);
+                  return (
+                    <button
+                      key={ch}
+                      type="button"
+                      className={`mini-btn ${on ? 'is-active' : ''}`}
+                      onClick={() => {
+                        onUpdateComponent(selectedComp.uid, {
+                          props: { ...selectedComp.props, [key]: !on },
+                        });
+                        onInteractProp?.(selectedComp.uid, key, !on);
+                      }}
+                    >
+                      S{ch}:{on ? 'ON' : 'OFF'}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {selectedComp.typeId === 'BATTERY18650' && (
+              <select
+                aria-label="Tegangan baterai"
+                className="board-select"
+                value={String(selectedComp.props.voltage ?? 3.7)}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  onUpdateComponent(selectedComp.uid, {
+                    props: { ...selectedComp.props, voltage: val },
+                  });
+                  onInteractProp?.(selectedComp.uid, 'voltage', val);
+                }}
+              >
+                <option value="3.7">3.7 V</option>
+                <option value="5">5.0 V</option>
+                <option value="7.4">7.4 V</option>
+                <option value="9">9.0 V</option>
+                <option value="12">12.0 V</option>
+              </select>
+            )}
+            {(selectedComp.typeId === 'JOYSTICK' || selectedComp.typeId === 'ROTARY_ENCODER') && (
+              <button
+                type="button"
+                className={`mini-btn ${selectedComp.props.pressed ? 'is-active' : ''}`}
+                onClick={() => {
+                  const next = !selectedComp.props.pressed;
+                  onUpdateComponent(selectedComp.uid, {
+                    props: { ...selectedComp.props, pressed: next },
+                  });
+                  onInteractProp?.(selectedComp.uid, 'pressed', next);
+                }}
+              >
+                {selectedComp.props.pressed ? 'SW: Tekan' : 'SW: Lepas'}
+              </button>
+            )}
+            {selectedComp.typeId === 'ROTARY_ENCODER' && (
+              <div className="inline-swatches">
+                <button
+                  type="button"
+                  className="mini-btn"
+                  aria-label="Putar encoder berlawanan jarum jam"
+                  onClick={() => {
+                    const next = Number(selectedComp.props.encStep ?? 0) - 1;
+                    onUpdateComponent(selectedComp.uid, {
+                      props: { ...selectedComp.props, encStep: next },
+                    });
+                    onInteractProp?.(selectedComp.uid, 'encStep', next);
+                  }}
+                >
+                  CCW (−)
+                </button>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  aria-label="Putar encoder searah jarum jam"
+                  onClick={() => {
+                    const next = Number(selectedComp.props.encStep ?? 0) + 1;
+                    onUpdateComponent(selectedComp.uid, {
+                      props: { ...selectedComp.props, encStep: next },
+                    });
+                    onInteractProp?.(selectedComp.uid, 'encStep', next);
+                  }}
+                >
+                  CW (+)
+                </button>
+              </div>
+            )}
+            {selectedComp.typeId === 'RFID_RC522' && (
+              <>
+                <button
+                  type="button"
+                  className={`mini-btn ${selectedComp.props.cardPresent ? 'is-active' : ''}`}
+                  onClick={() => {
+                    const next = !selectedComp.props.cardPresent;
+                    onUpdateComponent(selectedComp.uid, {
+                      props: { ...selectedComp.props, cardPresent: next },
+                    });
+                    onInteractProp?.(selectedComp.uid, 'cardPresent', next);
+                  }}
+                >
+                  {selectedComp.props.cardPresent ? 'Cabut Kartu' : 'Tempel Kartu'}
+                </button>
+                <select
+                  aria-label="Pilih UID kartu RFID"
+                  className="board-select"
+                  value={String(selectedComp.props.cardUid ?? 'DE AD BE EF')}
+                  onChange={(e) => {
+                    onUpdateComponent(selectedComp.uid, {
+                      props: { ...selectedComp.props, cardUid: e.target.value },
+                    });
+                    onInteractProp?.(selectedComp.uid, 'cardUid', e.target.value);
+                  }}
+                >
+                  <option value="DE AD BE EF">DE AD BE EF</option>
+                  <option value="12 34 56 78">12 34 56 78</option>
+                  <option value="A1 B2 C3 D4">A1 B2 C3 D4</option>
+                </select>
+              </>
+            )}
+            {selectedComp.typeId === 'RELAY_4CH' && (
+              <button
+                type="button"
+                className={`mini-btn ${selectedComp.props.activeLow ? 'is-active' : ''}`}
+                onClick={() => {
+                  const next = !selectedComp.props.activeLow;
+                  onUpdateComponent(selectedComp.uid, {
+                    props: { ...selectedComp.props, activeLow: next },
+                  });
+                  onInteractProp?.(selectedComp.uid, 'activeLow', next);
+                }}
+              >
+                {selectedComp.props.activeLow ? 'Mode: Active-LOW' : 'Mode: Active-HIGH'}
+              </button>
+            )}
+            {selectedComp.typeId === 'MICROSD_MODULE' && (
+              <button
+                type="button"
+                className={`mini-btn ${selectedComp.props.cardInserted !== false ? 'is-active' : ''}`}
+                onClick={() => {
+                  const next = selectedComp.props.cardInserted === false;
+                  onUpdateComponent(selectedComp.uid, {
+                    props: { ...selectedComp.props, cardInserted: next },
+                  });
+                  onInteractProp?.(selectedComp.uid, 'cardInserted', next);
+                }}
+              >
+                {selectedComp.props.cardInserted !== false ? 'Kartu: Terpasang' : 'Kartu: Kosong'}
+              </button>
+            )}
+            {selectedComp.typeId === 'CONVEYOR' && (
+              <button
+                type="button"
+                className={`mini-btn ${selectedComp.props.boxDetected ? 'is-active' : ''}`}
+                onClick={() => {
+                  const next = !selectedComp.props.boxDetected;
+                  onUpdateComponent(selectedComp.uid, {
+                    props: { ...selectedComp.props, boxDetected: next },
+                  });
+                  onInteractProp?.(selectedComp.uid, 'boxDetected', next);
+                }}
+              >
+                {selectedComp.props.boxDetected ? 'IR: Ada Paket' : 'IR: Kosong'}
+              </button>
+            )}
+            {selectedComp.typeId === 'TEXT_NOTE' && (
+              <input
+                type="text"
+                aria-label="Isi catatan"
+                className="title-input"
+                style={{ width: 170 }}
+                value={String(selectedComp.props.text ?? 'Catatan rangkaian')}
+                onChange={(e) =>
+                  onUpdateComponent(
+                    selectedComp.uid,
+                    { props: { ...selectedComp.props, text: e.target.value.slice(0, 60) } },
+                    `note:${selectedComp.uid}`,
+                  )
+                }
+              />
             )}
             <button
               type="button"

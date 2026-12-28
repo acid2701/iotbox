@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "iotbox-catalog",
-  "count": 52,
+  "count": 70,
   "components": [
     {
       "index": 0,
@@ -12903,6 +12903,2838 @@
           "label": "GND",
           "x": 15.0,
           "y": 0.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 52,
+      "id": "ESP32_DEVKIT",
+      "category": "board",
+      "name": {
+        "id": "ESP32 DevKit V1",
+        "en": "ESP32 DevKit V1"
+      },
+      "subtitle": {
+        "id": "ESP-WROOM-32 · Wi-Fi + BT",
+        "en": "ESP-WROOM-32 · Wi-Fi + BT"
+      },
+      "width": 260.0,
+      "height": 540.0,
+      "scale": 1.0,
+      "pinCount": 30,
+      "pins": [
+        {
+          "name": "EN",
+          "label": "EN",
+          "x": 6.0,
+          "y": 76.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "VP",
+          "label": "VP",
+          "x": 6.0,
+          "y": 104.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "VN",
+          "label": "VN",
+          "x": 6.0,
+          "y": 132.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D34",
+          "label": "D34",
+          "x": 6.0,
+          "y": 160.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D35",
+          "label": "D35",
+          "x": 6.0,
+          "y": 188.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D32",
+          "label": "D32",
+          "x": 6.0,
+          "y": 216.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D33",
+          "label": "D33",
+          "x": 6.0,
+          "y": 244.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D25",
+          "label": "D25",
+          "x": 6.0,
+          "y": 272.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D26",
+          "label": "D26",
+          "x": 6.0,
+          "y": 300.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D27",
+          "label": "D27",
+          "x": 6.0,
+          "y": 328.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D14",
+          "label": "D14",
+          "x": 6.0,
+          "y": 356.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D12",
+          "label": "D12",
+          "x": 6.0,
+          "y": 384.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D13",
+          "label": "D13",
+          "x": 6.0,
+          "y": 412.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GND_L",
+          "label": "GND",
+          "x": 6.0,
+          "y": 440.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "VIN",
+          "label": "VIN",
+          "x": 6.0,
+          "y": 468.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D23",
+          "label": "D23",
+          "x": 254.0,
+          "y": 76.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D22",
+          "label": "D22",
+          "x": 254.0,
+          "y": 104.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "TX0",
+          "label": "TX0",
+          "x": 254.0,
+          "y": 132.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "RX0",
+          "label": "RX0",
+          "x": 254.0,
+          "y": 160.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D21",
+          "label": "D21",
+          "x": 254.0,
+          "y": 188.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D19",
+          "label": "D19",
+          "x": 254.0,
+          "y": 216.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D18",
+          "label": "D18",
+          "x": 254.0,
+          "y": 244.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D5",
+          "label": "D5",
+          "x": 254.0,
+          "y": 272.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "TX2",
+          "label": "TX2",
+          "x": 254.0,
+          "y": 300.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "RX2",
+          "label": "RX2",
+          "x": 254.0,
+          "y": 328.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D4",
+          "label": "D4",
+          "x": 254.0,
+          "y": 356.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D2",
+          "label": "D2",
+          "x": 254.0,
+          "y": 384.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D15",
+          "label": "D15",
+          "x": 254.0,
+          "y": 412.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND_R",
+          "label": "GND",
+          "x": 254.0,
+          "y": 440.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "3V3",
+          "label": "3V3",
+          "x": 254.0,
+          "y": 468.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "index": 53,
+      "id": "ESP32_CAM",
+      "category": "board",
+      "name": {
+        "id": "ESP32-CAM",
+        "en": "ESP32-CAM"
+      },
+      "subtitle": {
+        "id": "ESP32-S · Kamera OV2640",
+        "en": "ESP32-S · OV2640 Camera"
+      },
+      "width": 200.0,
+      "height": 310.0,
+      "scale": 1.0,
+      "pinCount": 16,
+      "pins": [
+        {
+          "name": "5V",
+          "label": "5V",
+          "x": 6.0,
+          "y": 72.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GND_L",
+          "label": "GND",
+          "x": 6.0,
+          "y": 100.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "IO12",
+          "label": "IO12",
+          "x": 6.0,
+          "y": 128.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "IO13",
+          "label": "IO13",
+          "x": 6.0,
+          "y": 156.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "IO15",
+          "label": "IO15",
+          "x": 6.0,
+          "y": 184.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "IO14",
+          "label": "IO14",
+          "x": 6.0,
+          "y": 212.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "IO2",
+          "label": "IO2",
+          "x": 6.0,
+          "y": 240.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "IO4",
+          "label": "IO4",
+          "x": 6.0,
+          "y": 268.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "3V3",
+          "label": "3V3",
+          "x": 194.0,
+          "y": 72.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "IO16",
+          "label": "IO16",
+          "x": 194.0,
+          "y": 100.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "IO0",
+          "label": "IO0",
+          "x": 194.0,
+          "y": 128.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND_R1",
+          "label": "GND",
+          "x": 194.0,
+          "y": 156.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "VCC",
+          "label": "VCC",
+          "x": 194.0,
+          "y": 184.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "U0R",
+          "label": "U0R",
+          "x": 194.0,
+          "y": 212.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "U0T",
+          "label": "U0T",
+          "x": 194.0,
+          "y": 240.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND_R2",
+          "label": "GND",
+          "x": 194.0,
+          "y": 268.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "index": 54,
+      "id": "WEMOS_D1_MINI",
+      "category": "board",
+      "name": {
+        "id": "Wemos D1 Mini",
+        "en": "Wemos D1 Mini"
+      },
+      "subtitle": {
+        "id": "ESP8266 · Kompak Wi-Fi",
+        "en": "ESP8266 · Compact Wi-Fi"
+      },
+      "width": 190.0,
+      "height": 270.0,
+      "scale": 1.0,
+      "pinCount": 16,
+      "pins": [
+        {
+          "name": "RST",
+          "label": "RST",
+          "x": 6.0,
+          "y": 52.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "A0",
+          "label": "A0",
+          "x": 6.0,
+          "y": 80.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D0",
+          "label": "D0",
+          "x": 6.0,
+          "y": 108.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D5",
+          "label": "D5",
+          "x": 6.0,
+          "y": 136.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D6",
+          "label": "D6",
+          "x": 6.0,
+          "y": 164.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D7",
+          "label": "D7",
+          "x": 6.0,
+          "y": 192.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "D8",
+          "label": "D8",
+          "x": 6.0,
+          "y": 220.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "3V3",
+          "label": "3V3",
+          "x": 6.0,
+          "y": 248.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "TX",
+          "label": "TX",
+          "x": 184.0,
+          "y": 52.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "RX",
+          "label": "RX",
+          "x": 184.0,
+          "y": 80.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D1",
+          "label": "D1",
+          "x": 184.0,
+          "y": 108.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D2",
+          "label": "D2",
+          "x": 184.0,
+          "y": 136.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D3",
+          "label": "D3",
+          "x": 184.0,
+          "y": 164.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "D4",
+          "label": "D4",
+          "x": 184.0,
+          "y": 192.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND",
+          "label": "GND",
+          "x": 184.0,
+          "y": 220.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "5V",
+          "label": "5V",
+          "x": 184.0,
+          "y": 248.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "index": 55,
+      "id": "RPI_PICO",
+      "category": "board",
+      "name": {
+        "id": "Raspberry Pi Pico",
+        "en": "Raspberry Pi Pico"
+      },
+      "subtitle": {
+        "id": "RP2040 · Dual ARM M0+",
+        "en": "RP2040 · Dual ARM M0+"
+      },
+      "width": 210.0,
+      "height": 490.0,
+      "scale": 1.0,
+      "pinCount": 40,
+      "pins": [
+        {
+          "name": "GP0",
+          "label": "GP0",
+          "x": 6.0,
+          "y": 40.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP1",
+          "label": "GP1",
+          "x": 6.0,
+          "y": 62.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GND_3",
+          "label": "GND",
+          "x": 6.0,
+          "y": 84.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP2",
+          "label": "GP2",
+          "x": 6.0,
+          "y": 106.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP3",
+          "label": "GP3",
+          "x": 6.0,
+          "y": 128.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP4",
+          "label": "GP4",
+          "x": 6.0,
+          "y": 150.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP5",
+          "label": "GP5",
+          "x": 6.0,
+          "y": 172.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GND_8",
+          "label": "GND",
+          "x": 6.0,
+          "y": 194.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP6",
+          "label": "GP6",
+          "x": 6.0,
+          "y": 216.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP7",
+          "label": "GP7",
+          "x": 6.0,
+          "y": 238.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP8",
+          "label": "GP8",
+          "x": 6.0,
+          "y": 260.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP9",
+          "label": "GP9",
+          "x": 6.0,
+          "y": 282.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GND_13",
+          "label": "GND",
+          "x": 6.0,
+          "y": 304.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP10",
+          "label": "GP10",
+          "x": 6.0,
+          "y": 326.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP11",
+          "label": "GP11",
+          "x": 6.0,
+          "y": 348.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP12",
+          "label": "GP12",
+          "x": 6.0,
+          "y": 370.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP13",
+          "label": "GP13",
+          "x": 6.0,
+          "y": 392.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GND_18",
+          "label": "GND",
+          "x": 6.0,
+          "y": 414.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP14",
+          "label": "GP14",
+          "x": 6.0,
+          "y": 436.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GP15",
+          "label": "GP15",
+          "x": 6.0,
+          "y": 458.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "VBUS",
+          "label": "VBUS",
+          "x": 204.0,
+          "y": 40.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "VSYS",
+          "label": "VSYS",
+          "x": 204.0,
+          "y": 62.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND_38",
+          "label": "GND",
+          "x": 204.0,
+          "y": 84.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "3V3_EN",
+          "label": "EN",
+          "x": 204.0,
+          "y": 106.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "3V3",
+          "label": "3V3",
+          "x": 204.0,
+          "y": 128.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "VREF",
+          "label": "REF",
+          "x": 204.0,
+          "y": 150.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP28",
+          "label": "GP28",
+          "x": 204.0,
+          "y": 172.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "AGND",
+          "label": "AGND",
+          "x": 204.0,
+          "y": 194.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP27",
+          "label": "GP27",
+          "x": 204.0,
+          "y": 216.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP26",
+          "label": "GP26",
+          "x": 204.0,
+          "y": 238.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "RUN",
+          "label": "RUN",
+          "x": 204.0,
+          "y": 260.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP22",
+          "label": "GP22",
+          "x": 204.0,
+          "y": 282.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND_28",
+          "label": "GND",
+          "x": 204.0,
+          "y": 304.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP21",
+          "label": "GP21",
+          "x": 204.0,
+          "y": 326.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP20",
+          "label": "GP20",
+          "x": 204.0,
+          "y": 348.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP19",
+          "label": "GP19",
+          "x": 204.0,
+          "y": 370.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP18",
+          "label": "GP18",
+          "x": 204.0,
+          "y": 392.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND_23",
+          "label": "GND",
+          "x": 204.0,
+          "y": 414.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP17",
+          "label": "GP17",
+          "x": 204.0,
+          "y": 436.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GP16",
+          "label": "GP16",
+          "x": 204.0,
+          "y": 458.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "index": 56,
+      "id": "RPI_4",
+      "category": "board",
+      "name": {
+        "id": "Raspberry Pi 4B",
+        "en": "Raspberry Pi 4B"
+      },
+      "subtitle": {
+        "id": "SBC Linux · 40-Pin GPIO",
+        "en": "Linux SBC · 40-Pin GPIO"
+      },
+      "width": 430.0,
+      "height": 290.0,
+      "scale": 1.0,
+      "pinCount": 40,
+      "pins": [
+        {
+          "name": "5V_2",
+          "label": "5V",
+          "x": 38.0,
+          "y": 12.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "5V_4",
+          "label": "5V",
+          "x": 54.0,
+          "y": 12.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GND_6",
+          "label": "GND",
+          "x": 70.0,
+          "y": 12.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP14",
+          "label": "GP14",
+          "x": 86.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP15",
+          "label": "GP15",
+          "x": 102.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP18",
+          "label": "GP18",
+          "x": 118.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GND_14",
+          "label": "GND",
+          "x": 134.0,
+          "y": 12.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP23",
+          "label": "GP23",
+          "x": 150.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP24",
+          "label": "GP24",
+          "x": 166.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GND_20",
+          "label": "GND",
+          "x": 182.0,
+          "y": 12.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP25",
+          "label": "GP25",
+          "x": 198.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP8",
+          "label": "GP8",
+          "x": 214.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP7",
+          "label": "GP7",
+          "x": 230.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "ID_SC",
+          "label": "IDSC",
+          "x": 246.0,
+          "y": 12.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GND_30",
+          "label": "GND",
+          "x": 262.0,
+          "y": 12.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP12",
+          "label": "GP12",
+          "x": 278.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GND_34",
+          "label": "GND",
+          "x": 294.0,
+          "y": 12.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP16",
+          "label": "GP16",
+          "x": 310.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP20",
+          "label": "GP20",
+          "x": 326.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP21",
+          "label": "GP21",
+          "x": 342.0,
+          "y": 12.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "3V3_1",
+          "label": "3V3",
+          "x": 38.0,
+          "y": 30.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP2",
+          "label": "GP2",
+          "x": 54.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP3",
+          "label": "GP3",
+          "x": 70.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP4",
+          "label": "GP4",
+          "x": 86.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GND_9",
+          "label": "GND",
+          "x": 102.0,
+          "y": 30.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP17",
+          "label": "GP17",
+          "x": 118.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP27",
+          "label": "GP27",
+          "x": 134.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP22",
+          "label": "GP22",
+          "x": 150.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "3V3_17",
+          "label": "3V3",
+          "x": 166.0,
+          "y": 30.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP10",
+          "label": "GP10",
+          "x": 182.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP9",
+          "label": "GP9",
+          "x": 198.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP11",
+          "label": "GP11",
+          "x": 214.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GND_25",
+          "label": "GND",
+          "x": 230.0,
+          "y": 30.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "ID_SD",
+          "label": "IDSD",
+          "x": 246.0,
+          "y": 30.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP5",
+          "label": "GP5",
+          "x": 262.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP6",
+          "label": "GP6",
+          "x": 278.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP13",
+          "label": "GP13",
+          "x": 294.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP19",
+          "label": "GP19",
+          "x": 310.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GP26",
+          "label": "GP26",
+          "x": 326.0,
+          "y": 30.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        },
+        {
+          "name": "GND_39",
+          "label": "GND",
+          "x": 342.0,
+          "y": 30.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "top"
+        }
+      ]
+    },
+    {
+      "index": 57,
+      "id": "STM32_BLUEPILL",
+      "category": "board",
+      "name": {
+        "id": "STM32 Blue Pill",
+        "en": "STM32 Blue Pill"
+      },
+      "subtitle": {
+        "id": "ARM Cortex-M3 · 72 MHz",
+        "en": "ARM Cortex-M3 · 72 MHz"
+      },
+      "width": 210.0,
+      "height": 490.0,
+      "scale": 1.0,
+      "pinCount": 40,
+      "pins": [
+        {
+          "name": "PB12",
+          "label": "B12",
+          "x": 6.0,
+          "y": 40.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB13",
+          "label": "B13",
+          "x": 6.0,
+          "y": 62.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB14",
+          "label": "B14",
+          "x": 6.0,
+          "y": 84.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB15",
+          "label": "B15",
+          "x": 6.0,
+          "y": 106.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PA8",
+          "label": "A8",
+          "x": 6.0,
+          "y": 128.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PA9",
+          "label": "A9",
+          "x": 6.0,
+          "y": 150.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PA10",
+          "label": "A10",
+          "x": 6.0,
+          "y": 172.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PA11",
+          "label": "A11",
+          "x": 6.0,
+          "y": 194.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PA12",
+          "label": "A12",
+          "x": 6.0,
+          "y": 216.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PA15",
+          "label": "A15",
+          "x": 6.0,
+          "y": 238.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB3",
+          "label": "B3",
+          "x": 6.0,
+          "y": 260.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB4",
+          "label": "B4",
+          "x": 6.0,
+          "y": 282.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB5",
+          "label": "B5",
+          "x": 6.0,
+          "y": 304.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB6",
+          "label": "B6",
+          "x": 6.0,
+          "y": 326.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB7",
+          "label": "B7",
+          "x": 6.0,
+          "y": 348.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB8",
+          "label": "B8",
+          "x": 6.0,
+          "y": 370.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "PB9",
+          "label": "B9",
+          "x": 6.0,
+          "y": 392.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "5V",
+          "label": "5V",
+          "x": 6.0,
+          "y": 414.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "GND_L",
+          "label": "GND",
+          "x": 6.0,
+          "y": 436.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "3V3_L",
+          "label": "3V3",
+          "x": 6.0,
+          "y": 458.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "VBAT",
+          "label": "VBAT",
+          "x": 204.0,
+          "y": 40.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PC13",
+          "label": "C13",
+          "x": 204.0,
+          "y": 62.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PC14",
+          "label": "C14",
+          "x": 204.0,
+          "y": 84.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PC15",
+          "label": "C15",
+          "x": 204.0,
+          "y": 106.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PA0",
+          "label": "A0",
+          "x": 204.0,
+          "y": 128.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PA1",
+          "label": "A1",
+          "x": 204.0,
+          "y": 150.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PA2",
+          "label": "A2",
+          "x": 204.0,
+          "y": 172.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PA3",
+          "label": "A3",
+          "x": 204.0,
+          "y": 194.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PA4",
+          "label": "A4",
+          "x": 204.0,
+          "y": 216.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PA5",
+          "label": "A5",
+          "x": 204.0,
+          "y": 238.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PA6",
+          "label": "A6",
+          "x": 204.0,
+          "y": 260.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PA7",
+          "label": "A7",
+          "x": 204.0,
+          "y": 282.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PB0",
+          "label": "B0",
+          "x": 204.0,
+          "y": 304.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PB1",
+          "label": "B1",
+          "x": 204.0,
+          "y": 326.0,
+          "kind": "ANALOG",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PB10",
+          "label": "B10",
+          "x": 204.0,
+          "y": 348.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "PB11",
+          "label": "B11",
+          "x": 204.0,
+          "y": 370.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "NRST",
+          "label": "RST",
+          "x": 204.0,
+          "y": 392.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "3V3_R",
+          "label": "3V3",
+          "x": 204.0,
+          "y": 414.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND_R1",
+          "label": "GND",
+          "x": 204.0,
+          "y": 436.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "GND_R2",
+          "label": "GND",
+          "x": 204.0,
+          "y": 458.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "index": 58,
+      "id": "DHT22",
+      "category": "sensor",
+      "name": {
+        "id": "DHT22 / AM2302",
+        "en": "DHT22 / AM2302"
+      },
+      "subtitle": {
+        "id": "Suhu & Lembab Presisi",
+        "en": "Precision Temp & Humidity"
+      },
+      "width": 56.0,
+      "height": 98.0,
+      "scale": 1.9,
+      "pinCount": 3,
+      "pins": [
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 16.0,
+          "y": 94.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "data",
+          "label": "DATA",
+          "x": 28.0,
+          "y": 94.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 40.0,
+          "y": 94.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 59,
+      "id": "BME280",
+      "category": "sensor",
+      "name": {
+        "id": "BME280 I2C",
+        "en": "BME280 I2C"
+      },
+      "subtitle": {
+        "id": "Suhu, Lembab & Tekanan",
+        "en": "Temp, Humidity & Pressure"
+      },
+      "width": 64.0,
+      "height": 74.0,
+      "scale": 1.8,
+      "pinCount": 4,
+      "pins": [
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 14.0,
+          "y": 70.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 26.0,
+          "y": 70.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "scl",
+          "label": "SCL",
+          "x": 38.0,
+          "y": 70.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "sda",
+          "label": "SDA",
+          "x": 50.0,
+          "y": 70.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 60,
+      "id": "BH1750",
+      "category": "sensor",
+      "name": {
+        "id": "BH1750 Lux I2C",
+        "en": "BH1750 Lux I2C"
+      },
+      "subtitle": {
+        "id": "Sensor Cahaya Digital",
+        "en": "Digital Light Sensor"
+      },
+      "width": 72.0,
+      "height": 64.0,
+      "scale": 1.8,
+      "pinCount": 5,
+      "pins": [
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 12.0,
+          "y": 60.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 24.0,
+          "y": 60.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "scl",
+          "label": "SCL",
+          "x": 36.0,
+          "y": 60.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "sda",
+          "label": "SDA",
+          "x": 48.0,
+          "y": 60.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "addr",
+          "label": "ADDR",
+          "x": 60.0,
+          "y": 60.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 61,
+      "id": "INA219",
+      "category": "sensor",
+      "name": {
+        "id": "INA219 Arus/Daya",
+        "en": "INA219 Current/Power"
+      },
+      "subtitle": {
+        "id": "Monitor Arus & Volt I2C",
+        "en": "I2C Current & Voltage"
+      },
+      "width": 84.0,
+      "height": 68.0,
+      "scale": 1.8,
+      "pinCount": 6,
+      "pins": [
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 18.0,
+          "y": 64.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 34.0,
+          "y": 64.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "scl",
+          "label": "SCL",
+          "x": 50.0,
+          "y": 64.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "sda",
+          "label": "SDA",
+          "x": 66.0,
+          "y": 64.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "vin_pos",
+          "label": "VIN+",
+          "x": 28.0,
+          "y": 6.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "vin_neg",
+          "label": "VIN−",
+          "x": 56.0,
+          "y": 6.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 62,
+      "id": "DS18B20",
+      "category": "sensor",
+      "name": {
+        "id": "DS18B20 Probe",
+        "en": "DS18B20 Probe"
+      },
+      "subtitle": {
+        "id": "Suhu Waterproof 1-Wire",
+        "en": "Waterproof 1-Wire Temp"
+      },
+      "width": 44.0,
+      "height": 112.0,
+      "scale": 1.8,
+      "pinCount": 3,
+      "pins": [
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 10.0,
+          "y": 108.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "data",
+          "label": "DATA",
+          "x": 22.0,
+          "y": 108.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 34.0,
+          "y": 108.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 63,
+      "id": "TCS3200",
+      "category": "sensor",
+      "name": {
+        "id": "TCS3200 Warna",
+        "en": "TCS3200 Color Sensor"
+      },
+      "subtitle": {
+        "id": "Deteksi RGB · 4 LED",
+        "en": "RGB Detection · 4 LEDs"
+      },
+      "width": 88.0,
+      "height": 90.0,
+      "scale": 1.6,
+      "pinCount": 8,
+      "pins": [
+        {
+          "name": "s0",
+          "label": "S0",
+          "x": 6.0,
+          "y": 22.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "s1",
+          "label": "S1",
+          "x": 6.0,
+          "y": 38.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "oe",
+          "label": "OE",
+          "x": 6.0,
+          "y": 54.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 6.0,
+          "y": 70.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "s2",
+          "label": "S2",
+          "x": 82.0,
+          "y": 22.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "s3",
+          "label": "S3",
+          "x": 82.0,
+          "y": 38.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "out",
+          "label": "OUT",
+          "x": 82.0,
+          "y": 54.0,
+          "kind": "SIGNAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        },
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 82.0,
+          "y": 70.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "right"
+        }
+      ]
+    },
+    {
+      "index": 64,
+      "id": "LCD2004",
+      "category": "output",
+      "name": {
+        "id": "LCD 20×4 I2C",
+        "en": "LCD 20×4 I2C"
+      },
+      "subtitle": {
+        "id": "I2C 20×4 · 4 Pin",
+        "en": "I2C 20×4 · 4 Pin"
+      },
+      "width": 196.0,
+      "height": 98.0,
+      "scale": 1.5,
+      "pinCount": 4,
+      "pins": [
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 6.0,
+          "y": 30.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 6.0,
+          "y": 44.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "sda",
+          "label": "SDA",
+          "x": 6.0,
+          "y": 58.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        },
+        {
+          "name": "scl",
+          "label": "SCL",
+          "x": 6.0,
+          "y": 72.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": "left"
+        }
+      ]
+    },
+    {
+      "index": 65,
+      "id": "TFT_ST7735",
+      "category": "output",
+      "name": {
+        "id": "TFT 1.8\" ST7735",
+        "en": "TFT 1.8\" ST7735"
+      },
+      "subtitle": {
+        "id": "Layar Warna SPI · 128×160",
+        "en": "Color SPI · 128×160"
+      },
+      "width": 112.0,
+      "height": 134.0,
+      "scale": 1.4,
+      "pinCount": 8,
+      "pins": [
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 14.0,
+          "y": 130.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 26.0,
+          "y": 130.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "sck",
+          "label": "SCK",
+          "x": 38.0,
+          "y": 130.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "sda",
+          "label": "SDA",
+          "x": 50.0,
+          "y": 130.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "res",
+          "label": "RES",
+          "x": 62.0,
+          "y": 130.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "dc",
+          "label": "DC",
+          "x": 74.0,
+          "y": 130.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "cs",
+          "label": "CS",
+          "x": 86.0,
+          "y": 130.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "blk",
+          "label": "BLK",
+          "x": 98.0,
+          "y": 130.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 66,
+      "id": "RELAY_4CH",
+      "category": "output",
+      "name": {
+        "id": "Relay 4-Ch 5V",
+        "en": "4-Ch 5V Relay"
+      },
+      "subtitle": {
+        "id": "4 Channel Optocoupler",
+        "en": "4-Ch Optocoupler"
+      },
+      "width": 184.0,
+      "height": 116.0,
+      "scale": 1.4,
+      "pinCount": 14,
+      "pins": [
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 42.0,
+          "y": 112.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "in1",
+          "label": "IN1",
+          "x": 62.0,
+          "y": 112.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "in2",
+          "label": "IN2",
+          "x": 82.0,
+          "y": 112.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "in3",
+          "label": "IN3",
+          "x": 102.0,
+          "y": 112.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "in4",
+          "label": "IN4",
+          "x": 122.0,
+          "y": 112.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 142.0,
+          "y": 112.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "no1",
+          "label": "NO1",
+          "x": 22.0,
+          "y": 6.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "com1",
+          "label": "C1",
+          "x": 38.0,
+          "y": 6.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "no2",
+          "label": "NO2",
+          "x": 62.0,
+          "y": 6.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "com2",
+          "label": "C2",
+          "x": 78.0,
+          "y": 6.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "no3",
+          "label": "NO3",
+          "x": 106.0,
+          "y": 6.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "com3",
+          "label": "C3",
+          "x": 122.0,
+          "y": 6.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "no4",
+          "label": "NO4",
+          "x": 146.0,
+          "y": 6.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "com4",
+          "label": "C4",
+          "x": 162.0,
+          "y": 6.0,
+          "kind": "OTHER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 67,
+      "id": "MICROSD_MODULE",
+      "category": "basic",
+      "name": {
+        "id": "Modul MicroSD",
+        "en": "MicroSD Module"
+      },
+      "subtitle": {
+        "id": "Data Logger · SPI",
+        "en": "Data Logger · SPI"
+      },
+      "width": 86.0,
+      "height": 68.0,
+      "scale": 1.6,
+      "pinCount": 6,
+      "pins": [
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 13.0,
+          "y": 64.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 25.0,
+          "y": 64.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "miso",
+          "label": "MISO",
+          "x": 37.0,
+          "y": 64.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "mosi",
+          "label": "MOSI",
+          "x": 49.0,
+          "y": 64.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "sck",
+          "label": "SCK",
+          "x": 61.0,
+          "y": 64.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "cs",
+          "label": "CS",
+          "x": 73.0,
+          "y": 64.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 68,
+      "id": "GPS_NEO6M",
+      "category": "sensor",
+      "name": {
+        "id": "GPS NEO-6M",
+        "en": "GPS NEO-6M"
+      },
+      "subtitle": {
+        "id": "Lokasi Satelit · UART",
+        "en": "Satellite GPS · UART"
+      },
+      "width": 94.0,
+      "height": 96.0,
+      "scale": 1.5,
+      "pinCount": 4,
+      "pins": [
+        {
+          "name": "vcc",
+          "label": "VCC",
+          "x": 26.0,
+          "y": 92.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "rx",
+          "label": "RX",
+          "x": 40.0,
+          "y": 92.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "tx",
+          "label": "TX",
+          "x": 54.0,
+          "y": 92.0,
+          "kind": "DIGITAL",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "gnd",
+          "label": "GND",
+          "x": 68.0,
+          "y": 92.0,
+          "kind": "GND",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        }
+      ]
+    },
+    {
+      "index": 69,
+      "id": "SOLAR_PANEL",
+      "category": "basic",
+      "name": {
+        "id": "Panel Surya 5V",
+        "en": "5V Solar Panel"
+      },
+      "subtitle": {
+        "id": "Sumber Daya · 0–6V DC",
+        "en": "Power Source · 0–6V DC"
+      },
+      "width": 124.0,
+      "height": 92.0,
+      "scale": 1.5,
+      "pinCount": 2,
+      "pins": [
+        {
+          "name": "pos",
+          "label": "+",
+          "x": 44.0,
+          "y": 88.0,
+          "kind": "POWER",
+          "num": 0,
+          "gpio": -1,
+          "side": ""
+        },
+        {
+          "name": "neg",
+          "label": "−",
+          "x": 80.0,
+          "y": 88.0,
           "kind": "GND",
           "num": 0,
           "gpio": -1,
